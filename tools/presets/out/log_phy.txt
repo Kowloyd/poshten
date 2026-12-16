@@ -1,0 +1,14 @@
+PHYSICAL   Concert Upright        30 / 30  (pokušaja 208)  sličan (zvuk)=170
+PHYSICAL   Studio Close           30 / 30  (pokušaja 60)  sličan (zvuk)=30
+PHYSICAL   Felt & Soft            30 / 30  (pokušaja 42)  sličan (zvuk)=12
+PHYSICAL   Bright & Pop           30 / 30  (pokušaja 105)  sličan (zvuk)=75
+PHYSICAL   Vintage Upright        30 / 30  (pokušaja 47)  pretih=2  sličan (zvuk)=15
+PHYSICAL   Honky-Tonk             30 / 30  (pokušaja 64)  sličan (zvuk)=34
+PHYSICAL   Damaged & Lo-Fi        30 / 30  (pokušaja 133)  pretih=103
+PHYSICAL   Hall & Cathedral       30 / 30  (pokušaja 51)  pretih=1  sličan (zvuk)=20
+PHYSICAL   Intimate Performer     30 / 30  (pokušaja 58)  sličan (zvuk)=28
+PHYSICAL   Experimental           30 / 30  (pokušaja 95)  pretih=54  sličan (zvuk)=11
+PHYSICAL: 300 preseta, odbačeno 563 kandidata, mf akord -36.0 … -28.0 dB (prosjek -32.8)
+   odbačeno [pretih]: 160
+   odbačeno [sličan (parametri)]: 8
+   odbačeno [sličan (zvuk)]: 395

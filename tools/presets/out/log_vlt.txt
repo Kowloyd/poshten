@@ -1,0 +1,15 @@
+VOLTAGE    Warm Pads              30 / 30  (pokušaja 32)  rep=2
+VOLTAGE    Shimmer Pads           30 / 30  (pokušaja 106)  dinamika=62  rep=14
+VOLTAGE    Strings & Choir        30 / 30  (pokušaja 30)
+VOLTAGE    Brass & Poly           30 / 30  (pokušaja 31)  sličan (zvuk)=1
+VOLTAGE    Leads                  30 / 30  (pokušaja 30)
+VOLTAGE    Bass                   30 / 30  (pokušaja 35)  dinamika=3  sličan (zvuk)=2
+VOLTAGE    Keys & Plucks          30 / 30  (pokušaja 151)  dinamika=2  pretih=116  sličan (zvuk)=3
+VOLTAGE    Organ                  30 / 30  (pokušaja 30)
+VOLTAGE    Bells & FM             30 / 30  (pokušaja 33)  dinamika=3
+VOLTAGE    Sync & Ring FX         30 / 30  (pokušaja 30)
+VOLTAGE: 300 preseta, odbačeno 208 kandidata, mf akord -36.0 … -25.4 dB (prosjek -31.1)
+   odbačeno [dinamika]: 70
+   odbačeno [pretih]: 116
+   odbačeno [rep]: 16
+   odbačeno [sličan (zvuk)]: 6

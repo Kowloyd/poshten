@@ -1,0 +1,21 @@
+# build
+build/
+build-*/
+cmake-build-*/
+/out/
+*.o
+*.obj
+*.a
+*.so
+*.dylib
+*.dll
+*.exe
+# IDE / OS
+.vscode/
+.idea/
+*.xcodeproj/
+.DS_Store
+Thumbs.db
+# renderovani audio (generišu alati)
+*.wav
+*.mp3

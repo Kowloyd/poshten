@@ -1,0 +1,13 @@
+SPECTRAL   Tine 73 Classic        30 / 30  (pokušaja 124)  sličan (zvuk)=94
+SPECTRAL   Suitcase Stereo        30 / 30  (pokušaja 107)  pretih=1  sličan (zvuk)=76
+SPECTRAL   Reed 200               30 / 30  (pokušaja 45)  sličan (zvuk)=15
+SPECTRAL   Electric Grand         30 / 30  (pokušaja 35)  sličan (zvuk)=5
+SPECTRAL   FM EP                  30 / 30  (pokušaja 69)  sličan (zvuk)=39
+SPECTRAL   Barky & Driven         30 / 30  (pokušaja 86)  pretih=42  sličan (zvuk)=14
+SPECTRAL   Mellow & Dark          30 / 30  (pokušaja 168)  sličan (zvuk)=138
+SPECTRAL   Chorus & Phaser        30 / 30  (pokušaja 38)  sličan (zvuk)=8
+SPECTRAL   Worn Vintage           30 / 30  (pokušaja 70)  sličan (zvuk)=40
+SPECTRAL   Ambient Space          30 / 30  (pokušaja 43)  pretih=9  sličan (zvuk)=4
+SPECTRAL: 300 preseta, odbačeno 485 kandidata, mf akord -36.0 … -27.6 dB (prosjek -32.2)
+   odbačeno [pretih]: 52
+   odbačeno [sličan (zvuk)]: 433
