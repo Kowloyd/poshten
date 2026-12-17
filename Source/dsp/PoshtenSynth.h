@@ -189,6 +189,7 @@ public:
     float getSustain() const         { return sustain; }
     float getSoft() const            { return soft; }
     bool  getSostenuto() const       { return sostenuto; }
+    int getSafetyResets() const { return safetyResets; }     // broj aktiviranja zaštite od NaN (dijagnostika)
     float getLimiterGain() const     { return limEnv; }
     PhysicalEngine& getPhysical()    { return physical; }
     double getPpq() const            { return ppq; }
@@ -202,6 +203,7 @@ private:
     EngineRouting route[kNumEngines] { {}, { false }, {} };
     Smoother engineGain[kNumEngines];
     bool running[kNumEngines] {};
+    int safetyResets = 0;
     int8_t noteMap[kNumEngines][16][128];
     bool  arpHeld[kNumEngines][16][128] {};
     float arpVel[kNumEngines][16][128] {};
@@ -286,6 +288,21 @@ private:
                 engine (e).render (eBuf[e][0] + pos, eBuf[e][1] + pos, end - pos, perf);
             }
             pos = end;
+        }
+
+        // --- zaštita (faza 6): engine koji vrati NaN/Inf se utiša za ovaj blok i resetuje; host nikad ne dobija NaN
+        for (int e = 0; e < kNumEngines; ++e)
+        {
+            if (! running[e]) continue;
+            float sum = 0;
+            for (int i = 0; i < n; ++i) sum += eBuf[e][0][i] * 0.0f + eBuf[e][1][i] * 0.0f;   // NaN/Inf × 0 = NaN
+            if (! std::isfinite (sum))
+            {
+                std::fill (eBuf[e][0], eBuf[e][0] + n, 0.0f);
+                std::fill (eBuf[e][1], eBuf[e][1] + n, 0.0f);
+                engine (e).allSoundOff();
+                ++safetyResets;
+            }
         }
 
         // --- globalni mikser (ON/OFF i nivo bez klika; ugašen engine se ne računa)

@@ -141,3 +141,10 @@ Tok signala: MIDI → router (po engine-u: ON, kanal, opseg tipki, transpozicija
   ```
 - Korisnički preseti (`Source/plugin/UserPresets.*`): Documents/fiftyONE3/POSHTEN/Presets/{Full,Physical,Spectral,Voltage}, do 300 po opsegu
 - PRESET BROWSER (`Source/plugin/PresetBrowser.*`): opsezi, kategorije, pretraga, LOAD / SAVE / SAVE AS / RENAME / DELETE / IMPORT / EXPORT / RANDOM
+
+## Faza 6 (v0.8): optimizacija i testovi
+- CPU: sva 3 engine-a × 32 note 42 % → 30 %, SPECTRAL ×3.4 brži; RAM 11 MB (48 kHz)
+- Ispravljen nestabilan čekić u visokom registru (NaN / preglasan C7–C8): 16 pod-koraka, adaptivno do 64
+- Novi alati: `tools/audit/PluginBench.cpp` (CPU/RAM kroz plugin), `tools/audit/PluginStress.cpp` (13 stres provjera)
+- Sanitizeri: `cmake -DPOSHTEN_SANITIZE=ON -DPOSHTEN_BUILD_TESTS=ON …` (AddressSanitizer + UBSan)
+- Specifikacija ažurirana za tri engine-a: `docs/SPEC.md`

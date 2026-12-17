@@ -1,8 +1,27 @@
-# POSHTEN — inženjerska specifikacija
+# POSHTEN — inženjerska specifikacija (v0.8)
 
-Ovaj dokument opisuje fizičke modele i algoritme u `Source/dsp/`. Sve se računa u realnom vremenu; engine ne koristi nijedan snimljeni zvuk.
+POSHTEN je hibridni instrument sa tri engine-a koji se računaju u realnom vremenu, bez ijednog snimljenog zvuka:
+**PHYSICAL** (fizički model pijanina), **SPECTRAL** (električni klavir iz spektralnih komponenti) i **VOLTAGE**
+(dva vintage analogna oscilatora sa SHIMMER efektom). Ovaj dokument opisuje algoritme u `Source/dsp/`.
 
-## 1. Tok signala
+## 1. Arhitektura (`PoshtenSynth.h`)
+
+```
+MIDI ─► rutiranje po engine-u (ON, kanal/Omni, opseg tipki, transpozicija, velocity kriva)
+          ├─► ARP (PHYSICAL) ─► PHYSICAL ─┐
+          ├─► ARP (SPECTRAL) ─► SPECTRAL ─┼─► mikser (LEVEL, glatko ON/OFF 12 ms) ─► modulacija (vibrato/tremolo/brightness)
+          └─► ARP (VOLTAGE)  ─► VOLTAGE ──┘        ─► MASTER ─► DC blocker ─► limiter (1 ms lookahead, plafon −1 dBFS) ─► izlaz
+```
+
+- Događaji se obrađuju sample-tačno: blok se dijeli na segmente na mjestu svakog MIDI/ARP događaja.
+- Ugašen engine se ne računa; engine koji je utihnuo 1 s prelazi u mirovanje (CPU ≈ 0).
+- ARP (Juno-60 stil): Up / Down / Up-Down / Random, 1–4 oktave, 8 podjela (sa triolama i tačkastim), sync na tempo i
+  poziciju DAW-a ili slobodno u Hz, gate, HOLD; svaki engine ima svoj.
+- Zaštita: engine koji vrati NaN/Inf se utiša za taj blok i resetuje (brojač `uiSafetyResets`; u svim testovima ostaje 0).
+
+# A. PHYSICAL
+
+### Tok signala
 
 ```
 MIDI ──► Hammer (nelinearni) ──► Strings ×1–3 (waveguide) ──► sprega mosta ─┬─► zračenje ploče (EQ) ─┐
@@ -10,7 +29,7 @@ MIDI ──► Hammer (nelinearni) ──► Strings ×1–3 (waveguide) ──�
                        Damper / pedale┘                                     └─► Sympathetic ×88 ──────┤
                                                 Mechanical + Performer noise ─────────────────────────┤
                                                                      Cabinet ◄────────────────────────┘
-                                                                        └─► Mod (shelf/tremolo) ─► Reverb ─► izlaz
+                                                                        └─► Reverb (u engine-u) ─► mikser
 ```
 
 ## 2. Žica — bidirekcioni digital waveguide (`PianoVoice.h`)
@@ -51,7 +70,7 @@ m·ÿ_h = −ΣF_j
 v_s = v_in + F/(2Z)      (žica viđena kao impedansa Z sa dolaznim talasima)
 ```
 
-Integracija sa 4 pod-koraka po uzorku. Po tipki: m 9 g → 5.5 g, p 2.4 → 3.0, K raste eksponencijalno ka diskantu; Hammer Hardness pomjera K i p. Filc ne pogađa sve žice unisona jednako (žljebovi). Izmjerena trajanja kontakta (mf): E2 ≈ 3.3 ms, C4 ≈ 2.5 ms, C6 ≈ 1.25 ms.
+Integracija sa 16 pod-koraka po uzorku, adaptivno do 64 kad efektivna krutost filca (∝ δ^(p−1)) to traži, tako da je ω·dt ≤ 0.5. Test konvergencije (faza 6): 4 pod-koraka su u visokom registru bila nestabilna (C7–C8 haotično, NaN pri punom udaru); 16 je unutar 2–5 % od 64 za sve tipke. Sila je ograničena na 20 kN kao zaštita (puni udar u modelu ≤ 210 N). Po tipki: m 9 g → 5.5 g, p 2.4 → 3.0, K raste eksponencijalno ka diskantu; Hammer Hardness pomjera K i p. Filc ne pogađa sve žice unisona jednako (žljebovi). Izmjerena trajanja kontakta (mf): E2 ≈ 3.3 ms, C4 ≈ 2.5 ms, C6 ≈ 1.25 ms.
 
 **Velocity → brzina čekića:** `v_h = v_min·(v_max/v_min)^(vel^γ)`, v_max = 5.5 m/s, `v_min = v_max·10^−(0.5+1.3·DynamicRange)`. Soft pedala smanjuje v_h i omekšava filc.
 
@@ -61,7 +80,7 @@ Prigušivač množi pojačanje petlje sa `1 − d·(1 − g_d)`, gdje je `g_d` i
 
 ## 5. Rezonancije
 
-- **Soundboard:** 56 dvopolnih rezonatora 65 Hz – 4.2 kHz, gustina raste sa frekvencijom, T60 opada sa frekvencijom, stereo raspodjela; Age čini modove neujednačenijim.
+- **Soundboard:** 96 dvopolnih rezonatora 65 Hz – 4.2 kHz, gustina raste sa frekvencijom, T60 opada sa frekvencijom, stereo raspodjela; Age čini modove neujednačenijim.
 - **Zračenje ploče:** shelving EQ (+6 dB/okt u srednjem opsegu, pad iznad ~10 kHz).
 - **Sympathetic:** 88 comb žica (Thiran allpass + gubici), štimovane kao glavne žice; slobodne kad je sustain dolje, tipka držana ili tipka bez prigušivača. Pobuđuje ih mostni signal.
 - **Cabinet:** 10 niskih rezonancija kutije (90–520 Hz) + 6 ranih refleksija (0.8–4.6 ms).
@@ -98,6 +117,55 @@ FDN sa 8 linija, Householder matrica, prigušenje visokih po liniji, ulazna difu
 | Harmonics | filter koji prati ton: propušta prvih N harmonika (1–512) |
 | Mechanical Noise / Performer | nivo i učestalost događaja |
 
-## 9. Real-time pravila
 
-Nema alokacije u audio niti (sve u `prepare`). FTZ/DAZ protiv denormala. Skupi dizajn filtera radi se postepeno (6 tipki po bloku) kad se promijeni parametar koji ga zahtijeva. Kontrolne vrijednosti se ažuriraju na 64 uzorka, frakciono kašnjenje se interpolira na 16.
+# B. SPECTRAL (`spectral/SpectralEngine.h`)
+
+Električni klavir sastavljen iz komponenti, po uzoru na strukturu Yamaha CP1 (tip → pretpojačalo → modulacioni efekat →
+kompresor → prostor), sa sopstvenim modelom.
+
+| Komponenta | Model |
+|---|---|
+| Harmonijski parcijali (4–20) | rekurzivni sinusni oscilatori (rotacija), dvostepeno opadanje, viši parcijali brže (HF DECAY), STRETCH = neharmoničnost |
+| Tine / bell | 4 neharmonijska parcijala sa odnosima po tipu (npr. 5.4, 7.1, 11.2, 15.9 za tine), brzo opadanje, jačaju sa udarom |
+| Tonebar | dugo držani osnovni ton |
+| Prelazni udar | filtrirani šum, "thump", kratki spektralni bljesak (FLASH) |
+| Pickup | asimetrična polinomska nelinearnost (parni/neparni), "bark" kod jačeg udara |
+| Otpuštanje | prigušivač (vrijeme ili R iz ADSR-a), šum prigušivača |
+| FM EP | poseban model sa dva operatora (1:1 tijelo, 14:1 tine) |
+
+Lanac engine-a: rezonanca tijela i ormarića → EQ (bass, mid + frekvencija, treble) → drive sa asimetrijom →
+MOD FX (Tremolo / Autopan / Chorus / Phaser) → kompresor → SPACE (FDN). Tipovi: Tine 73, Tine 78 Suitcase, Reed 200,
+Electric Grand, FM EP. 12 glavnih + 49 EDIT parametara (`plugin/SpectralParamTable.h`).
+
+Optimizacija (faza 6): parcijali, zvona i tonebar jednog glasa su u SoA nizovima u grupama po 4 (SIMD), prigušivač
+je uračunat u koeficijente opadanja, renormalizacija rotacije jednom po bloku, oscilatori ispod −140 dB se izbacuju.
+CPU ×3.4 manji, razlika signala ≤ −77 dB.
+
+# C. VOLTAGE (`voltage/`)
+
+- 2 oscilatora × 12 izvora (Sine, Triangle, Saw, Square, Pulse sa PWM, SuperSaw 7 glasova, Organ 7 registara,
+  Strings 3 saw-a + ensemble, Choir sa formantima, SyncSaw, FM Bell, Noise), polyBLEP protiv aliasinga, analogni drift.
+- Po oscilatoru: 4-polni ladder filter sa tanh saturacijom (rezonanca se smanjuje blizu Nyquista), filter anvelopa,
+  keytrack, drive, pan. Jedan amp ADSR po glasu.
+- Interakcija: hard sync (B se resetuje sa A), FM A→B, ring A×B.
+- SHIMMER: FDN sa 8 linija i modulisanim dužinama, granularni pitch shifter (2 zrna, sin² prozor, 80 ms) na izlazu
+  reverba sa povratnom spregom u sebe i u FDN; intervali −12, +5, +7, +12, +19, +24.
+
+# D. Preseti (`presets/`)
+
+3 × 300 fabričkih preseta nastaje po pravilima (`PresetRules.h`: 10 kategorija po engine-u, opsezi, koherentnost) i
+validaciji kroz pravi procesor (`tools/presets/GenerateFactoryBanks.cpp`): bez NaN, mf akord −36 … −24 dBFS, limiter
+≤ 4 dB, ff ≥ pp + 3 dB, glasovi se oslobode, različitost parametara i zvučnog otiska. Globalni RANDOM miješa dva
+validirana preseta iste kategorije i dodaje blagu mutaciju u opsegu kategorije.
+
+# E. Real-time pravila i provjere
+
+- Nema alokacije ni zaključavanja u audio niti (sve u `prepare`); MIDI Learn i GUI MIDI idu kroz lock-free FIFO.
+- FTZ/DAZ protiv denormala; skupi dizajn filtera PHYSICAL-a radi se postepeno (6 tipki po bloku).
+- `fastTanh` (Padé 7/6, greška < 1e-4) u VOLTAGE filteru/oscilatoru, SPECTRAL drive-u i PHYSICAL buzz-u.
+- Stres testovi (`tools/audit/PluginStress.cpp`, 13 provjera): blok 1…4096 i promjenljiv blok, 32–192 kHz i promjena
+  usred sviranja, automatizacija svih 200 parametara, preseti dok svira, MPE oluja, MIDI poplava, snimanje stanja iz
+  drugog threada, 10 min sviranja (denormali), 192 glasa ff + ARP. Isti testovi rade i pod AddressSanitizer/UBSan
+  (`-DPOSHTEN_SANITIZE=ON`).
+- CPU (jedno jezgro, 48 kHz, buffer 256, `tools/audit/PluginBench.cpp`): PHYSICAL 32 note ≈ 14 %, SPECTRAL ≈ 3.4 %,
+  VOLTAGE ≈ 13 %, sva tri × 32 ≈ 30 %. RAM ≈ 11 MB na 48 kHz, 40 MB na 192 kHz.

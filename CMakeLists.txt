@@ -1,6 +1,12 @@
 # POSHTEN — Physical Modeling Piano VST by fiftyONE3
 cmake_minimum_required(VERSION 3.22)
-project(POSHTEN VERSION 0.1.0 LANGUAGES C CXX)
+project(POSHTEN VERSION 0.8.0 LANGUAGES C CXX)
+
+option(POSHTEN_SANITIZE "AddressSanitizer + UBSan (za testove)" OFF)
+if(POSHTEN_SANITIZE)
+    add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer -g)
+    add_link_options(-fsanitize=address,undefined)
+endif()
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -101,6 +107,18 @@ if(POSHTEN_BUILD_TESTS)
     target_sources(poshten_preset_gen PRIVATE tools/presets/GenerateFactoryBanks.cpp)
     target_compile_definitions(poshten_preset_gen PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
     target_link_libraries(poshten_preset_gen PRIVATE POSHTEN juce::juce_audio_utils juce::juce_audio_formats)
+
+    # mjerenje CPU/RAM kroz cijeli plugin
+    juce_add_console_app(poshten_bench PRODUCT_NAME "poshten_bench")
+    target_sources(poshten_bench PRIVATE tools/audit/PluginBench.cpp)
+    target_compile_definitions(poshten_bench PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+    target_link_libraries(poshten_bench PRIVATE POSHTEN juce::juce_audio_utils)
+
+    # stres testovi kroz cijeli plugin
+    juce_add_console_app(poshten_stress PRODUCT_NAME "poshten_stress")
+    target_sources(poshten_stress PRIVATE tools/audit/PluginStress.cpp)
+    target_compile_definitions(poshten_stress PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+    target_link_libraries(poshten_stress PRIVATE POSHTEN juce::juce_audio_utils)
 
     # demo snimci kroz pravi plugin
     juce_add_console_app(poshten_demos PRODUCT_NAME "poshten_demos")

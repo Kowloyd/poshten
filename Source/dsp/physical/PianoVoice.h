@@ -25,6 +25,7 @@ struct PianoString
     float Z = 2, invTwoZ = 0.25f;
     float baseG = 0.999f;
     double freq = 440, fsr = 48000, lossP = 0.1, dispA = 0;
+    float invFsr = 1.0f / 48000.0f;
     float ys = 0;                       // pomjeraj žice u tački udara
     // izlazi tekućeg uzorka
     float aOut = 0, cOut = 0, dOut = 0, bArr = 0;
@@ -54,7 +55,7 @@ struct PianoString
     // Vraća true ako je bilo potrebno resetovati linije (promijenjena geometrija)
     bool setup (const KeyData& kd, double f, double fs, double maxUpRatio, bool keepState)
     {
-        freq = f; fsr = fs;
+        freq = f; fsr = fs; invFsr = (float) (1.0 / fs);
         lossP = kd.lossP; dispA = kd.dispA; M = kd.dispM;
         Z = (float) kd.Z; invTwoZ = 1.0f / (2.0f * Z);
         baseG = (float) kd.lossG;
@@ -107,7 +108,7 @@ struct PianoString
     {
         const float inj = F * invTwoZ;
         const float vs = aOut + cOut + inj;
-        ys = ys * 0.9995f + vs * (float) (1.0 / fsr);
+        ys = ys * 0.9995f + vs * invFsr;          // 1/fs izračunat jednom u setup (ranije dijeljenje u svakom uzorku)
 
         b.write (aOut + inj);
         d.write (cOut + inj);
@@ -129,11 +130,12 @@ inline float dbgContact = 0, dbgFmax = 0;
 #endif
 struct Hammer
 {
+    static constexpr float kMaxForce = 2.0e4f;   // N; izmjereno: puni udar (vel 1.0) u modelu ≤ 210 N, granica je samo zaštita
     bool  active = false;
     float yh = 0, vh = 0, m = 0.0085f, K = 7e8f, p = 2.5f, alpha = 1e-4f;
     float prevPow[kMaxStrings] {}, Kj[kMaxStrings] {};
     float time = 0, contactTime = 0;
-    int   sub = 4;
+    int   sub = 16;   // faza 6: 4 pod-koraka nisu konvergirala u visokom registru (test konvergencije: 16 je unutar 2–5 % od 64)
 
     void strike (const KeyData& kd, float velocity, float stiffScale, const float* ys, int n)
     {
@@ -149,13 +151,28 @@ struct Hammer
     // jedan korak (sa pod-koracima); vin = dolazna brzina žice, Z, ys su po žici; Fout = prosječna sila
     inline void step (const float* vin, const float* invTwoZ, float* ys, float* Fout, int n, float fs)
     {
-        const float dt = 1.0f / (fs * (float) sub);
+        // adaptivni pod-koraci (faza 6): krutost filca raste kao δ^(p−1); kod najviših tipki i punog udara
+        // fiksna 4 pod-koraka nisu bila dovoljna i eksplicitna integracija je divergirala (NaN).
+        // Broj pod-koraka se bira tako da ω·dt ≤ 0.5 i (k/2Z)·dt ≤ 0.5; normalni udari ostaju na 4.
+        int subNow = sub;
+        {
+            float dmax = 0, kSum = 0, zMax = 0;
+            for (int j = 0; j < n; ++j) { dmax = std::max (dmax, yh - ys[j]); kSum += Kj[j]; zMax = std::max (zMax, invTwoZ[j]); }
+            if (dmax > 0)
+            {
+                const float kEff = kSum * p * std::pow (dmax, p - 1.0f);
+                const float rate = std::max (std::sqrt (kEff / m), kEff * zMax);
+                const float need = rate / (0.5f * fs);
+                if (need > (float) subNow) subNow = (int) std::min (64.0f, std::ceil (need));
+            }
+        }
+        const float dt = 1.0f / (fs * (float) subNow);
         float acc[kMaxStrings] { 0, 0, 0 };
         float ysl[kMaxStrings];
         for (int j = 0; j < n; ++j) ysl[j] = ys[j];
         bool contact = false;
 
-        for (int s = 0; s < sub; ++s)
+        for (int s = 0; s < subNow; ++s)
         {
             float Ftot = 0;
             for (int j = 0; j < n; ++j)
@@ -166,7 +183,7 @@ struct Hammer
                 {
                     const float pw = std::pow (delta, p);
                     F = Kj[j] * (pw + alpha * (pw - prevPow[j]) / dt);
-                    if (F < 0) F = 0;
+                    F = F < 0 ? 0 : (F > kMaxForce ? kMaxForce : F);    // zaštita: fizički nemoguća sila
                     prevPow[j] = pw; contact = true;
                 }
                 else prevPow[j] = 0;
@@ -176,7 +193,7 @@ struct Hammer
             vh -= Ftot / m * dt;
             yh += vh * dt;
         }
-        for (int j = 0; j < n; ++j) Fout[j] = acc[j] / (float) sub;
+        for (int j = 0; j < n; ++j) Fout[j] = acc[j] / (float) subNow;
 
         time += 1.0f / fs;
         if (contact) contactTime = time;
@@ -347,7 +364,7 @@ public:
                 {
                     // meka nelinearnost (bez oštrih ivica): višak iznad praga kroz tanh koljeno
                     const float th = 0.25f;
-                    const float ex = y - th * std::tanh (y / th);
+                    const float ex = y - th * fastTanh (y / th);
                     y += buzzBp.process (ex) * buzz * 6.0f;
                 }
                 if (lpOn) y = lp[2].process (lp[1].process (lp[0].process (y)));

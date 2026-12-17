@@ -46,6 +46,7 @@ public:
         std::fill (std::begin (keyHeld), std::end (keyHeld), false);
         std::fill (std::begin (sostKeys), std::end (sostKeys), false);
         wobblePhase = 0;
+        idle = true; silentSamples = 0;     // posle prepare je sve tiho: ne računaj tišinu prvu sekundu (faza 6)
         lastAge = -1;
     }
 
@@ -199,7 +200,7 @@ public:
         // detekcija mirovanja (1 s potpune tišine bez glasova)
         float e = 0; for (int i = 0; i < n; ++i) e += L[i] * L[i] + R[i] * R[i];
         if (activeVoices() == 0 && params.performer <= 0.0f && e < 1e-12f * n)
-        { silentSamples += n; if (silentSamples > (int) fs) idle = true; }
+        { silentSamples += n; if (silentSamples > (int) (0.25 * fs)) idle = true; }   // 0.25 s ispod −120 dB → mirovanje
         else silentSamples = 0;
     }
 

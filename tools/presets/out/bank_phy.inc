@@ -1,13 +1,13 @@
 // generisano: PHYSICAL, 300 preseta, odbačeno kandidata: 563
 // razlozi odbacivanja: pretih=160; sličan (parametri)=8; sličan (zvuk)=395;
-static const char* const phyIds[] {
+inline const char* const phyIds[] {
     "phy.age", "phy.hammer", "phy.strings", "phy.inharm", "phy.tuning", "phy.detune",
     "phy.soundboard", "phy.cabinet", "phy.sympathetic", "phy.damper", "phy.dynamics", "phy.harmonics",
     "phy.mechanics", "phy.performer", "phy.reverbMix", "phy.reverbMode", "phy.imperfection", "phy.seed",
     "phy.softAmt", "phy.width", "phy.A", "phy.D", "phy.S", "phy.R",
 };
-static const char* const phyCats[] { "Concert Upright", "Studio Close", "Felt & Soft", "Bright & Pop", "Vintage Upright", "Honky-Tonk", "Damaged & Lo-Fi", "Hall & Cathedral", "Intimate Performer", "Experimental", };
-static const float phyValues[300][24] {
+inline const char* const phyCats[] { "Concert Upright", "Studio Close", "Felt & Soft", "Bright & Pop", "Vintage Upright", "Honky-Tonk", "Damaged & Lo-Fi", "Hall & Cathedral", "Intimate Performer", "Experimental", };
+inline const float phyValues[300][24] {
     {0.14832f,0.63108f,0.98430f,0.56031f,0.96101f,0.09391f,0.75820f,0.39828f,0.44158f,0.68844f,0.79230f,512.00000f,0.13216f,0.01747f,0.17876f,1.00000f,0.21600f,2.00000f,0.61355f,0.53812f,0.00000f,1.00000f,1.00000f,0.00000f},
     {0.06781f,0.45729f,0.86559f,0.60468f,0.98926f,0.09199f,0.66308f,0.33487f,0.36862f,0.77739f,0.78195f,384.00000f,0.13307f,0.00768f,0.20100f,1.00000f,0.12990f,830.00000f,0.52040f,0.68395f,0.00000f,1.00000f,1.00000f,0.00000f},
     {0.10374f,0.63683f,0.99936f,0.63240f,0.98776f,0.13592f,0.69578f,0.37984f,0.56592f,0.70813f,0.56865f,256.00000f,0.15824f,0.03597f,0.18492f,1.00000f,0.13541f,37.00000f,0.54640f,0.79962f,0.00000f,1.00000f,1.00000f,0.00000f},
@@ -309,7 +309,7 @@ static const float phyValues[300][24] {
     {0.36520f,0.61814f,0.84436f,0.85514f,0.83088f,0.31438f,0.49836f,0.46161f,0.84704f,0.80309f,0.57664f,24.00000f,0.25608f,0.03489f,0.20055f,2.00000f,0.79429f,14.00000f,0.48518f,0.84093f,0.08262f,2.75365f,0.79742f,2.02211f},
     {0.32020f,0.52674f,0.86094f,0.80424f,0.85788f,0.28115f,0.51166f,0.53741f,0.73844f,0.83467f,0.65893f,48.00000f,0.36122f,0.04641f,0.47515f,2.00000f,0.59463f,429.00000f,0.54558f,0.57281f,0.10764f,2.19406f,0.70230f,2.16573f},
 };
-static const BankPreset phyPresets[300] {
+inline const BankPreset phyPresets[300] {
     { "Polished Upright", "Concert Upright", phyValues[0] },   // mf -33.8 dB, pp→ff +25.7 dB, rep 0.6 s
     { "Recital Concert", "Concert Upright", phyValues[1] },   // mf -32.9 dB, pp→ff +25.1 dB, rep 0.5 s
     { "Evening Recital", "Concert Upright", phyValues[2] },   // mf -30.1 dB, pp→ff +19.9 dB, rep 0.5 s

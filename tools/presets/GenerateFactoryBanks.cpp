@@ -326,13 +326,13 @@ int main (int argc, char** argv)
     s << "// generisano: " << r.title << ", " << (int) acc.size() << " preseta, odbačeno kandidata: " << totalRejected << "\n// razlozi odbacivanja:";
     for (auto& w : rejectWhy) s << " " << juce::String::fromUTF8 (w.first.c_str()) << "=" << w.second << ";";
     s << "\n";
-    s << "static const char* const " << P << "Ids[] {";
+    s << "inline const char* const " << P << "Ids[] {";
     for (size_t i = 0; i < r.params.size(); ++i) s << (i % 6 == 0 ? "\n    " : " ") << "\"" << r.params[i] << "\",";
     s << "\n};\n";
-    s << "static const char* const " << P << "Cats[] {";
+    s << "inline const char* const " << P << "Cats[] {";
     for (auto& c : r.categories) s << " \"" << juce::String::fromUTF8 (c.name.c_str()) << "\",";
     s << " };\n";
-    s << "static const float " << P << "Values[" << (int) acc.size() << "][" << (int) r.params.size() << "] {\n";
+    s << "inline const float " << P << "Values[" << (int) acc.size() << "][" << (int) r.params.size() << "] {\n";
     for (auto& a : acc)
     {
         s << "    {";
@@ -340,7 +340,7 @@ int main (int argc, char** argv)
         s << "},\n";
     }
     s << "};\n";
-    s << "static const BankPreset " << P << "Presets[" << (int) acc.size() << "] {\n";
+    s << "inline const BankPreset " << P << "Presets[" << (int) acc.size() << "] {\n";
     for (size_t k = 0; k < acc.size(); ++k)
     {
         auto& a = acc[k];

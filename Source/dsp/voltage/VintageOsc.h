@@ -66,13 +66,17 @@ struct VintageOsc
         f1.setBandpass (fs, lerpf (F1[i], F1[i + 1], t), 6.0); f2.setBandpass (fs, lerpf (F2[i], F2[i + 1], t), 8.0);
     }
 
+    // 1/fs keširano (fs se mijenja samo u prepare), bez dijeljenja u svakom uzorku
+    inline float invFs (double fs) { if (fs != cachedFs) { cachedFs = fs; cachedInvFs = (float) (1.0 / fs); } return cachedInvFs; }
+    double cachedFs = 0; float cachedInvFs = 1.0f / 48000.0f;
+
     inline float process (int wave, float dt, float shape, Rng& r, double fs)
     {
         float y = 0;
         switch ((OscWave) wave)
         {
             case OscWave::Sine:     y = fastSin01 (ph[0]); break;
-            case OscWave::Triangle: y = 1.0f - 4.0f * std::fabs (ph[0] - 0.5f); y = y * (1.0f - 0.3f * shape) + 0.3f * shape * std::tanh (2.5f * y); break;
+            case OscWave::Triangle: y = 1.0f - 4.0f * std::fabs (ph[0] - 0.5f); y = y * (1.0f - 0.3f * shape) + 0.3f * shape * fastTanh (2.5f * y); break;
             case OscWave::Saw:      y = 2.0f * ph[0] - 1.0f - polyBlep (ph[0], dt); break;
             case OscWave::Square:
             case OscWave::Pulse:
@@ -80,7 +84,7 @@ struct VintageOsc
                 float w = 0.5f;
                 if ((OscWave) wave == OscWave::Pulse)
                 {
-                    pwmLfo = wrap01 (pwmLfo + 0.7f / (float) fs);
+                    pwmLfo = wrap01 (pwmLfo + 0.7f * invFs (fs));
                     w = clampf (0.5f - 0.4f * shape + 0.08f * fastSin01 (pwmLfo), 0.05f, 0.95f);
                 }
                 y = (ph[0] < w ? 1.0f : -1.0f) + polyBlep (ph[0], dt) - polyBlep (wrap01 (ph[0] - w + 1.0f), dt);
@@ -111,7 +115,7 @@ struct VintageOsc
             {
                 for (int i = 0; i < 3; ++i)
                 {
-                    ensLfo[i] = wrap01 (ensLfo[i] + (0.6f + 0.25f * i) / (float) fs);
+                    ensLfo[i] = wrap01 (ensLfo[i] + (0.6f + 0.25f * i) * invFs (fs));
                     const float d = dt * (1.0f + (i - 1) * 0.0035f + 0.004f * shape * fastSin01 (ensLfo[i]));
                     if (i > 0) { ph[i] += d; if (ph[i] >= 1) ph[i] -= 1; }
                     y += 2.0f * ph[i] - 1.0f - polyBlep (ph[i], d);
@@ -163,7 +167,7 @@ struct Ladder
     void reset() { for (auto& x : s) x = 0; }
     inline float process (float x, float G, float k, float drive)
     {
-        float u = std::tanh (drive * (x - k * s[3]));
+        float u = fastTanh (drive * (x - k * s[3]));
         for (int i = 0; i < 4; ++i)
         {
             const float v = G * (u - s[i]);

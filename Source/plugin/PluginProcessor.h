@@ -98,7 +98,8 @@ public:
     // stanje izvođenja za prikaz
     std::atomic<float> uiBend { 0 }, uiMod { 0 }, uiSustain { 0 }, uiSoft { 0 }, uiLevel { 0 };
     std::atomic<bool>  uiSostenuto { false };
-    std::atomic<float> uiLimiter { 1.0f };   // pojačanje limitera na kraju bloka (1 = bez rada)
+    std::atomic<float> uiLimiter { 1.0f };      // pojačanje limitera na kraju bloka (1 = bez rada)
+    std::atomic<int>   uiSafetyResets { 0 };    // koliko puta je zaštita od NaN morala da reaguje (treba da ostane 0)
     std::atomic<int>   uiVoices { 0 }, uiVoicesPhy { 0 }, uiVoicesVlt { 0 }, uiVoicesSpc { 0 };
     std::atomic<float> editorScale { 0.0f };   // 0 = još nije otvaran (editor bira veličinu po ekranu)
 

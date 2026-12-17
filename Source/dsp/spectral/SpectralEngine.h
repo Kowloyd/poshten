@@ -163,6 +163,7 @@ public:
         noiseAmp = hv * p.noiseLevel * 0.5f;
         noiseEnv = 1; noiseDec = expCoef (std::max (0.001f, p.noiseDecay));
         noiseBp.setBandpass (fs, p.noiseFreq * (0.8f + 0.4f * kn), 1.2);
+        noiseBp.reset();      // svaki udar počinje od čistog stanja (ne zavisi od toga ko je ranije koristio slot)
         thumpAmp = hv * p.thumpLevel * 0.6f; thumpPh = 0; thumpInc = p.thumpFreq / (float) fs; thumpEnv = 1; thumpDec = expCoef (0.03f);
         flashAmt = p.flash * (0.4f + 0.6f * vel); flashEnv = 1; flashDec = expCoef (std::max (0.002f, p.flashTime));
         // --- pickup (nelinearnost) i "bark"
@@ -175,11 +176,13 @@ public:
         // --- otpuštanje
         damperAmp = p.damperNoise * p.releaseLevel * 0.25f * (0.4f + 0.6f * vel);
         damperBp.setBandpass (fs, 320.0 + 300.0 * kn, 1.0); damperEnv = 0;
+        damperBp.reset();
         // --- panorama
         const float pan = clampf ((kn - 0.5f) * 1.6f * p.stereoSpread, -1, 1);
         gL = std::cos ((pan + 1) * 0.25f * (float) kPi); gR = std::sin ((pan + 1) * 0.25f * (float) kPi);
         adsr.v = 0; adsr.noteOn();
         lastRelease = -1; lastRatio = -1;   // prvi render postavlja visinu (i FM korak)
+        buildBank();
     }
 
     void release()
@@ -202,6 +205,9 @@ public:
         if (std::fabs (ratio - lastRatio) > 1e-6f) { retune (ratio); lastRatio = ratio; }
         const float bark = barkDrive * (1.0f + pressure);
         const float norm = 1.0f / (1.0f + pickA2 * 0.5f + pickA3 * 0.5f);
+        // prigušivač: uračunat u koeficijente opadanja (isto kao množenje posle svakog uzorka)
+        const float rel = damping ? relCoefEff : 1.0f;
+        for (int q = 0; q < nb4; ++q) { kSlow[q] = bSlow[q] * rel; kFast[q] = bFast[q] * rel; }
         float peak = 0;
         for (int i = 0; i < n; ++i)
         {
@@ -211,21 +217,14 @@ public:
             {
                 fmE1 *= fmD1; fmE2 *= fmD2;
                 fmAmp *= fmAmpSlow; fmAmpFast *= fmFast;
+                if (damping) { fmAmp *= relCoefEff; fmAmpFast *= relCoefEff; }
                 const float m1 = std::sin (fmM1 * (float) kTwoPi), m2 = std::sin (fmM2 * (float) kTwoPi);
                 x = std::sin ((fmC + fmI1 * fmE1 * 0.159f * m1 + fmI2 * fmE2 * 0.159f * m2) * (float) kTwoPi) * (fmAmp + fmAmpFast) * p.harmLevel;
                 fmC += fmInc; fmM1 += fmInc; fmM2 += fmInc * 14.0f * p.bellRatio;
                 fmC -= std::floor (fmC); fmM1 -= std::floor (fmM1); fmM2 -= std::floor (fmM2);
             }
-            else
-            {
-                flashEnv *= flashDec;
-                const float fl = flashAmt * flashEnv;
-                for (int k = 0; k < nPart; ++k)
-                    x += part[k].tick() * (1.0f + fl * (float) k / (float) nPart * 2.0f);
-                for (auto& b : bell) if (b.amp > 0) x += b.tick();
-            }
-            x += tonebar.tick();
-            if (damping) { applyDamping(); }
+            flashEnv *= flashDec;
+            x += anyBeat ? bankTick<true> (flashAmt * flashEnv) : bankTick<false> (flashAmt * flashEnv);
             // pickup: x je "pomjeraj jezička"; asimetrična kriva → parni/neparni harmonici, bark kod jačeg udara
             const float d = x * bark * 0.5f;
             float y = (d + pickA2 * ((d + pickOff) * (d + pickOff) - pickOff * pickOff) + pickA3 * d * d * d) * norm / bark * 2.0f;
@@ -239,6 +238,7 @@ public:
             peak = std::max (peak, std::fabs (y));
         }
         t += n;
+        bankHousekeeping();
         env = std::max (peak, env * 0.7f);
         if (t > (int) (0.05 * fs) && env < 2e-5f && noiseEnv < 1e-4f) active = false;
     }
@@ -248,27 +248,12 @@ private:
     {
         float c = 1, s = 0, cw = 1, sw = 0, amp = 0, slow = 1, fast = 1, eSlow = 1, eFast = 1, wFast = 0;
         float beatPh = 0, beatInc = 0, beatDepth = 0, baseFreq = 0, fsr = 48000;
-        int renorm = 0;
         void set (float f, double fs, float phase01)
         {
             baseFreq = f; fsr = (float) fs;
             const float w = (float) kTwoPi * f / (float) fs;
             cw = std::cos (w); sw = std::sin (w);
             c = std::cos (phase01 * (float) kTwoPi); s = std::sin (phase01 * (float) kTwoPi);
-        }
-        void setRatio (float r)
-        {
-            const float w = (float) kTwoPi * std::min (baseFreq * r, 0.45f * fsr) / fsr;
-            cw = std::cos (w); sw = std::sin (w);
-        }
-        inline float tick()
-        {
-            const float nc = c * cw - s * sw; s = c * sw + s * cw; c = nc;     // rekurzivni oscilator (rotacija)
-            if (++renorm >= 256) { renorm = 0; const float g = 1.5f - 0.5f * (c * c + s * s); c *= g; s *= g; }
-            eSlow *= slow; eFast *= fast;
-            float a = amp * (eSlow * (1.0f - wFast) + eFast * wFast);
-            if (beatDepth > 0) { beatPh += beatInc; if (beatPh >= 1) beatPh -= 1; a *= 1.0f - beatDepth * (1.0f - 2.0f * std::fabs (beatPh - 0.5f)); }   // treperenje dvije žice (trougaoni LFO)
-            return s * a;
         }
     };
 
@@ -292,19 +277,100 @@ private:
 
     float expCoef (float t60) const { return (float) std::pow (10.0, -3.0 / (std::max (0.001f, t60) * fs)); }
 
+    // ---- banka oscilatora (optimizacija, faza 6): parcijali + zvona + tonebar u SoA nizovima, grupe po 4
+    //      (kompajler ih računa SIMD instrukcijama), utihnuli oscilatori se izbacuju
+    static constexpr int kBank = 28;
+    alignas (16) float bC[kBank] {}, bS[kBank] {}, bCw[kBank] {}, bSw[kBank] {}, bAmp[kBank] {}, bES[kBank] {}, bEF[kBank] {},
+                       bSlow[kBank] {}, bFast[kBank] {}, bWF[kBank] {}, bFlw[kBank] {}, bPh[kBank] {}, bInc[kBank] {}, bDep[kBank] {},
+                       bFreq[kBank] {}, kSlow[kBank] {}, kFast[kBank] {};
+    int nb = 0, nb4 = 0;
+    bool anyBeat = false;
+
+    void bankAdd (const Partial& p, float flashWeight)
+    {
+        if (p.amp <= 0.0f || nb >= kBank) return;
+        const int q = nb++;
+        bC[q] = p.c; bS[q] = p.s; bCw[q] = p.cw; bSw[q] = p.sw; bAmp[q] = p.amp; bES[q] = p.eSlow; bEF[q] = p.eFast;
+        bSlow[q] = p.slow; bFast[q] = p.fast; bWF[q] = p.wFast; bFlw[q] = flashWeight;
+        bPh[q] = p.beatPh; bInc[q] = p.beatInc; bDep[q] = p.beatDepth; bFreq[q] = p.baseFreq;
+    }
+    void bankPad()
+    {
+        nb4 = (nb + 3) & ~3;
+        for (int q = nb; q < nb4; ++q)
+        {
+            bC[q] = 1; bS[q] = 0; bCw[q] = 1; bSw[q] = 0; bAmp[q] = 0; bES[q] = 0; bEF[q] = 0; bSlow[q] = 1; bFast[q] = 1;
+            bWF[q] = 0; bFlw[q] = 0; bPh[q] = 0; bInc[q] = 0; bDep[q] = 0; bFreq[q] = 0;
+        }
+        anyBeat = false;
+        for (int q = 0; q < nb; ++q) anyBeat |= bDep[q] > 0.0f;
+    }
+    void buildBank()
+    {
+        nb = 0;
+        if (model != (int) SpectralType::FMEP)
+        {
+            for (int k = 0; k < nPart; ++k) bankAdd (part[k], 2.0f * (float) k / (float) nPart);
+            for (auto& b : bell) bankAdd (b, 0.0f);
+        }
+        bankAdd (tonebar, 0.0f);
+        bankPad();
+    }
+    template <bool Beat>
+    inline float bankTick (float fl)
+    {
+        float acc[4] { 0, 0, 0, 0 };
+        for (int k = 0; k < nb4; k += 4)
+            for (int j = 0; j < 4; ++j)
+            {
+                const int q = k + j;
+                const float c = bC[q], s = bS[q];
+                const float nc = c * bCw[q] - s * bSw[q];
+                const float ns = c * bSw[q] + s * bCw[q];
+                bC[q] = nc; bS[q] = ns;
+                const float eS = bES[q] * kSlow[q], eF = bEF[q] * kFast[q];
+                bES[q] = eS; bEF[q] = eF;
+                float a = bAmp[q] * (eS + (eF - eS) * bWF[q]) * (1.0f + fl * bFlw[q]);
+                if constexpr (Beat)
+                {
+                    float ph = bPh[q] + bInc[q];
+                    ph -= ph >= 1.0f ? 1.0f : 0.0f;
+                    bPh[q] = ph;
+                    a *= 1.0f - bDep[q] * (1.0f - 2.0f * std::fabs (ph - 0.5f));   // treperenje dvije žice
+                }
+                acc[j] += ns * a;
+            }
+        return (acc[0] + acc[1]) + (acc[2] + acc[3]);
+    }
+    // jednom po bloku: renormalizacija rotacije i izbacivanje utihnulih oscilatora (< −140 dB)
+    void bankHousekeeping()
+    {
+        for (int q = 0; q < nb; ++q) { const float g = 1.5f - 0.5f * (bC[q] * bC[q] + bS[q] * bS[q]); bC[q] *= g; bS[q] *= g; }
+        bool removed = false;
+        for (int q = 0; q < nb;)
+        {
+            const float lvl = bAmp[q] * std::max (bES[q], bEF[q]) * (1.0f + 2.0f * flashAmt);
+            if (lvl < 1e-7f)
+            {
+                const int last = nb - 1;
+                bC[q] = bC[last]; bS[q] = bS[last]; bCw[q] = bCw[last]; bSw[q] = bSw[last]; bAmp[q] = bAmp[last]; bES[q] = bES[last]; bEF[q] = bEF[last];
+                bSlow[q] = bSlow[last]; bFast[q] = bFast[last]; bWF[q] = bWF[last]; bFlw[q] = bFlw[last]; bPh[q] = bPh[last]; bInc[q] = bInc[last];
+                bDep[q] = bDep[last]; bFreq[q] = bFreq[last];
+                --nb; removed = true;
+            }
+            else ++q;
+        }
+        if (removed) bankPad();
+    }
+
     void retune (float ratio)
     {
-        for (int k = 0; k < nPart; ++k) part[k].setRatio (ratio);
-        for (auto& b : bell) b.setRatio (ratio);
-        tonebar.setRatio (ratio);
+        for (int q = 0; q < nb; ++q)
+        {
+            const float w = (float) kTwoPi * std::min (bFreq[q] * ratio, 0.45f * (float) fs) / (float) fs;
+            bCw[q] = std::cos (w); bSw[q] = std::sin (w);
+        }
         fmInc = f0 * ratio / (float) fs;
-    }
-    void applyDamping()
-    {
-        for (int k = 0; k < nPart; ++k) { part[k].eSlow *= relCoefEff; part[k].eFast *= relCoefEff; }
-        for (auto& b : bell) b.eSlow *= relCoefEff;
-        tonebar.eSlow *= relCoefEff;
-        fmAmp *= relCoefEff; fmAmpFast *= relCoefEff;
     }
 };
 
@@ -354,6 +420,8 @@ public:
         reverb.clear(); chorusL.clear(); chorusR.clear();
         for (auto& a : phL) a.reset();
         for (auto& a : phR) a.reset();
+        for (auto* f : { &bodyL, &bodyR, &cabL, &cabR, &eqL[0], &eqL[1], &eqL[2], &eqR[0], &eqR[1], &eqR[2] }) f->reset();
+        phFbL = phFbR = 0; lfo = 0;
         compEnv = 0; idle = true; silent = 0;
     }
     void setMpe (bool on) { mpe = on; }
@@ -373,6 +441,7 @@ public:
         const float body = p.bodyLevel, cab = p.cabinet * 0.6f;
         const float drv = 1.0f + p.drive * 6.0f, asym = p.driveAsym * 0.35f;
         const float drvNorm = 1.0f / std::tanh (drv * 0.5f) * 0.5f;
+        const float asymOff = fastTanh (drv * asym);        // konstanta bloka (ranije računata dvaput po uzorku)
         for (int i = 0; i < n; ++i)
         {
             float l = L[i], r = R[i];
@@ -382,8 +451,8 @@ public:
             for (auto* f : { &eqR[0], &eqR[1], &eqR[2] }) r = f->process (r);
             if (p.drive > 0.001f)
             {
-                l = (std::tanh (drv * (l + asym)) - std::tanh (drv * asym)) * drvNorm;
-                r = (std::tanh (drv * (r + asym)) - std::tanh (drv * asym)) * drvNorm;
+                l = (fastTanh (drv * (l + asym)) - asymOff) * drvNorm;
+                r = (fastTanh (drv * (r + asym)) - asymOff) * drvNorm;
             }
             L[i] = l; R[i] = r;
         }

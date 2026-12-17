@@ -257,6 +257,7 @@ void PoshtenProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     uiVoices.store (uiVoicesPhy.load() + uiVoicesVlt.load() + uiVoicesSpc.load());
     uiLevel.store (buffer.getMagnitude (0, 0, n));
     uiLimiter.store (synth.getLimiterGain());
+    uiSafetyResets.store (synth.getSafetyResets());
 }
 
 //==============================================================================

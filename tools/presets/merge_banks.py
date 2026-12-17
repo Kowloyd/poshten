@@ -20,7 +20,8 @@ out = ["// POSHTEN — Physical Modeling Piano by fiftyONE3",
        "namespace detail",
        "{"]
 for p, txt in parts:
-    out.append(txt)
+    # inline (C++17) umjesto static: jedna definicija u cijelom programu (ODR), inače inline bank() dijeli TU-lokalne nizove
+    out.append(txt.replace("static const ", "inline const "))
 out.append("} // namespace detail")
 out.append("inline const Bank& bank (int e)")
 out.append("{")

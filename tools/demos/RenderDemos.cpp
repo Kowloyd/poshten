@@ -2,7 +2,7 @@
 // RenderDemos.cpp : demo snimci kroz pravi plugin (PoshtenProcessor) sa fabričkim presetima.
 // Svaki engine sluša svoj MIDI kanal (PHYSICAL 1, SPECTRAL 2, VOLTAGE 3) ili Omni; transport DAW-a se simulira
 // (tempo, pozicija) da arpeggiator i sync rade kao u DAW-u. Izlaz: 24-bit WAV, 48 kHz; normalizacija vrha na −1 dBFS.
-// Upotreba: poshten_demos <izlazni folder>
+// Upotreba: poshten_demos <izlazni folder> [--spectral]   (--spectral: demo samo za ENGINE 2)
 #include <juce_audio_formats/juce_audio_formats.h>
 #include "../../Source/plugin/PluginProcessor.h"
 #include "../../Source/presets/EnginePresets.h"
@@ -327,6 +327,148 @@ Song ballad()
     s.pedal (70, false, 2);
     return s;
 }
+//==============================================================================
+// SPECTRAL (ENGINE 2) — samo električni klavir, sve na Omni
+static void spcOnly (PoshtenProcessor& p, const char* preset)
+{
+    set (p, "spc.on", 1); set (p, "spc.ch", 0); set (p, "spc.level", 0.85f);
+    presetByName (p, 1, preset);
+}
+
+// S1 Tine Ballad — Tine 73 (tremolo), spora balada, pedala
+Song sTineBallad()
+{
+    Song s; s.file = "S1_Tine_Ballad_Stage_Tines"; s.bpm = 70; s.tailSec = 5;
+    s.setup = [] (PoshtenProcessor& p) { spcOnly (p, "Stage Tines"); };
+    const std::initializer_list<int> ch[8] { { 41, 52, 57, 60, 64 }, { 43, 53, 57, 59, 64 }, { 45, 55, 60, 64, 67 }, { 38, 53, 57, 60, 65 },
+                                             { 41, 52, 57, 60, 64 }, { 43, 53, 59, 62, 65 }, { 36, 52, 55, 59, 62 }, { 36, 52, 55, 60, 64 } };
+    for (int b = 0; b < 8; ++b)
+    {
+        s.chord (b * 4, 1.9, ch[b], 62, 1, 0.03);
+        s.chord (b * 4 + 2, 1.9, ch[b], 50, 1, 0.02);
+        s.pedal (b * 4 - 0.04, false); s.pedal (b * 4 + 0.06, true);
+    }
+    struct M { double b, l; int n; } mel[] { { 0.5, 1, 72 }, { 1.5, 1, 74 }, { 2.5, 1.5, 76 }, { 4.5, 1, 77 }, { 5.5, .5, 76 }, { 6, 2, 74 },
+        { 8.5, 1, 72 }, { 9.5, 1, 76 }, { 10.5, 1.5, 79 }, { 12.5, 1, 77 }, { 13.5, .5, 76 }, { 14, 2, 74 },
+        { 16.5, 1, 72 }, { 17.5, 1, 74 }, { 18.5, 1.5, 76 }, { 20.5, 1, 79 }, { 21.5, .5, 77 }, { 22, 2, 74 }, { 24.5, 1, 74 }, { 25.5, .5, 76 }, { 26, 1.5, 71 }, { 28, 4, 72 } };
+    for (auto& m : mel) s.n (m.b, m.l, m.n, 80);
+    s.pedal (33, false);
+    return s;
+}
+
+// S2 Suitcase Groove — stereo autopan, soul comping sa lijevom rukom
+Song sSuitcase()
+{
+    Song s; s.file = "S2_Suitcase_Groove_Swirling_Tines"; s.bpm = 92;
+    s.setup = [] (PoshtenProcessor& p) { spcOnly (p, "Swirling Tines"); };
+    const std::initializer_list<int> ch[4] { { 57, 60, 64, 67 }, { 55, 59, 62, 65 }, { 55, 60, 64, 67 }, { 53, 57, 60, 64 } };
+    const int bass[4] { 45, 43, 48, 41 };
+    for (int b = 0; b < 12; ++b)
+    {
+        const double t = b * 4.0;
+        s.n (t, 1.4, bass[b % 4], 84); s.n (t + 1.5, 0.4, bass[b % 4] + 7, 60); s.n (t + 2.5, 1.2, bass[b % 4] + 12, 72);
+        s.chord (t + 0.5, 0.45, ch[b % 4], 66); s.chord (t + 1.5, 0.3, ch[b % 4], 44);
+        s.chord (t + 2.0, 0.9, ch[b % 4], 70, 1, 0.01); s.chord (t + 3.5, 0.45, ch[b % 4], 54);
+    }
+    const int lick[] { 76, 79, 81, 79, 76, 74, 72, 74, 76, 72, 69, 72 };
+    for (int i = 0; i < 12; ++i) s.n (16 + i * 2.5, 0.9, lick[i], 80);
+    s.chord (48, 3, { 45, 57, 60, 64, 67, 71 }, 70, 1, 0.03);
+    return s;
+}
+
+// S3 Reed Funk — Reed 200, sinkopirani funk riff
+Song sReedFunk()
+{
+    Song s; s.file = "S3_Reed_Funk_Funky_Reed"; s.bpm = 104;
+    s.setup = [] (PoshtenProcessor& p) { spcOnly (p, "Funky Reed"); };
+    // E9 / A13 riff (šesnaestine)
+    const double hits[] { 0, 0.75, 1.5, 2.25, 2.75, 3.5 };
+    const double lens[] { 0.3, 0.3, 0.55, 0.25, 0.4, 0.3 };
+    for (int b = 0; b < 12; ++b)
+    {
+        const bool a = (b % 4) >= 2;
+        const std::initializer_list<int> c = a ? std::initializer_list<int> { 55, 61, 66, 69 } : std::initializer_list<int> { 56, 62, 66, 68 };
+        const int root = a ? 45 : 40;
+        for (int i = 0; i < 6; ++i) s.chord (b * 4 + hits[i], lens[i], c, i % 2 ? 62 : 92);
+        s.n (b * 4, 0.4, root, 96); s.n (b * 4 + 1.0, 0.25, root + 12, 70); s.n (b * 4 + 2.5, 0.3, root + 10, 76); s.n (b * 4 + 3.0, 0.4, root + 7, 80);
+    }
+    const int fill[] { 79, 81, 79, 76, 74, 76, 79, 76 };
+    for (int i = 0; i < 8; ++i) s.n (44 + i * 0.5, 0.35, fill[i], 96);
+    s.chord (48, 2.5, { 40, 56, 62, 66, 68 }, 100);
+    return s;
+}
+
+// S4 Electric Grand Pop — osmine, pop ritam
+Song sGrand()
+{
+    Song s; s.file = "S4_Electric_Grand_Pop_Arena_Grand"; s.bpm = 120;
+    s.setup = [] (PoshtenProcessor& p) { spcOnly (p, "Arena Grand"); };
+    const std::initializer_list<int> ch[4] { { 60, 64, 67 }, { 59, 62, 67 }, { 57, 60, 64 }, { 57, 60, 65 } };
+    const int bass[4] { 36, 43, 45, 41 };
+    for (int b = 0; b < 16; ++b)
+    {
+        const double t = b * 4.0;
+        for (int e = 0; e < 8; ++e) s.chord (t + e * 0.5, 0.42, ch[b % 4], e % 2 ? 58 : 78);
+        s.n (t, 1.9, bass[b % 4], 92); s.n (t, 1.9, bass[b % 4] + 12, 74); s.n (t + 2, 1.9, bass[b % 4] + 12, 80);
+    }
+    const int mel[] { 76, 74, 72, 74, 76, 79, 76, 74, 72, 71, 72, 74, 76, 77, 79, 84 };
+    for (int i = 0; i < 16; ++i) s.n (32 + i * 2, 1.7, mel[i] + 12, 86);
+    s.chord (64, 3, { 36, 48, 60, 64, 67, 72 }, 96);
+    return s;
+}
+
+// S5 FM EP Eighties — stakleni digitalni EP, balada
+Song sFm()
+{
+    Song s; s.file = "S5_FM_EP_Eighties_Glassy_Digital_EP"; s.bpm = 80; s.tailSec = 5;
+    s.setup = [] (PoshtenProcessor& p) { spcOnly (p, "Glassy Digital EP"); };
+    const std::initializer_list<int> ch[4] { { 50, 57, 62, 66, 69 }, { 47, 54, 59, 62, 66 }, { 43, 55, 59, 62, 67 }, { 45, 55, 57, 61, 64 } };
+    for (int b = 0; b < 8; ++b)
+    {
+        s.chord (b * 4, 2.8, ch[b % 4], 66, 1, 0.025);
+        s.chord (b * 4 + 3, 0.9, ch[b % 4], 48);
+        s.pedal (b * 4 - 0.04, false); s.pedal (b * 4 + 0.06, true);
+    }
+    const int mel[] { 78, 81, 83, 81, 78, 76, 74, 76, 78, 81, 86, 85, 83, 81, 78, 81 };
+    for (int i = 0; i < 16; ++i) s.n (i * 2 + (i % 2 ? 0.5 : 0.0), i % 2 ? 1.4 : 1.9, mel[i], 84);
+    s.chord (32, 5, { 38, 50, 57, 62, 66, 69, 74 }, 70, 1, 0.04);
+    s.pedal (37, false);
+    return s;
+}
+
+// S6 Barky Blues — overdrive i "bark" pri jakom udaru
+Song sBark()
+{
+    Song s; s.file = "S6_Barky_Blues_Barking_Tines"; s.bpm = 88;
+    s.setup = [] (PoshtenProcessor& p) { spcOnly (p, "Barking Tines"); };
+    const int roots[12] { 45, 45, 45, 45, 50, 50, 45, 45, 52, 50, 45, 52 };
+    for (int b = 0; b < 12; ++b)
+    {
+        const int r = roots[b];
+        const std::initializer_list<int> c { r + 7 + 12, r + 10 + 12, r + 16 + 12 };
+        for (int k = 0; k < 4; ++k) { s.n (b * 4 + k, 0.55, r - 12 + (k % 2 ? 7 : 0), 92); s.n (b * 4 + k + 0.66, 0.3, r - 12 + (k % 2 ? 9 : 7), 66); }
+        s.chord (b * 4 + 0.66, 0.5, c, 108); s.chord (b * 4 + 2.0, 1.2, c, 120);
+    }
+    const int lick[] { 81, 84, 81, 79, 76, 79, 81, 84, 86, 84 };
+    for (int i = 0; i < 10; ++i) s.n (16 + i * 0.66 + (i > 4 ? 4 : 0), 0.5, lick[i], 118);
+    s.chord (48, 3, { 33, 45, 55, 61, 64, 67 }, 124);
+    return s;
+}
+
+// S7 Ambient Arp — SPECTRAL arpeggiator (Up, 1/8, 2 oktave) + prostor
+Song sAmbientArp()
+{
+    Song s; s.file = "S7_Ambient_Arp_Dreaming_Keys"; s.bpm = 90; s.tailSec = 8;
+    s.setup = [] (PoshtenProcessor& p)
+    {
+        spcOnly (p, "Dreaming Keys");
+        set (p, "spc.arpOn", 1); set (p, "spc.arpMode", 0); set (p, "spc.arpRange", 2); set (p, "spc.arpDiv", 1); set (p, "spc.arpSync", 1); set (p, "spc.arpGate", 0.8f);
+    };
+    const std::initializer_list<int> ch[4] { { 52, 55, 59, 62 }, { 48, 52, 55, 59 }, { 50, 55, 59, 62 }, { 47, 50, 54, 57 } };
+    for (int b = 0; b < 12; ++b) s.chord (b * 4, 3.95, ch[b % 4], b < 4 ? 58 : 72);
+    s.chord (48, 6, { 52, 55, 59, 64 }, 66);
+    return s;
+}
 } // namespace
 
 int main (int argc, char** argv)
@@ -334,7 +476,11 @@ int main (int argc, char** argv)
     juce::ScopedJuceInitialiser_GUI init;
     const juce::File dir = argc > 1 ? juce::File::getCurrentWorkingDirectory().getChildFile (argv[1]) : juce::File::getCurrentWorkingDirectory();
     dir.createDirectory();
-    for (auto make : { nocturne, neoSoul, shimmerDawn, arpMachine, saloonRag, loFi, ballad })
+    const bool spectral = argc > 2 && juce::String (argv[2]) == "--spectral";
+    std::vector<Song (*)()> list;
+    if (spectral) list = { sTineBallad, sSuitcase, sReedFunk, sGrand, sFm, sBark, sAmbientArp };
+    else          list = { nocturne, neoSoul, shimmerDawn, arpMachine, saloonRag, loFi, ballad };
+    for (auto make : list)
     {
         auto s = make();
         render (s, dir);

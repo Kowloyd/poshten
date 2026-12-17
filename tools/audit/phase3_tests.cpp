@@ -138,6 +138,22 @@ int main()
             ok &= finite (x.L) && peak (x.L) <= 0.8915f;
         }
         check (ok, "SPECTRAL: 40 nasumičnih ekstremnih kombinacija bez NaN i preko granice");
+        // ponovni udar u zauzeti slot = isti početak note kao udar u slobodan slot (faza 6: reset filtera šuma)
+        {
+            SpectralEngine ea, eb; SpectralParams q; q.routing.on = true; q.modType = 0; q.space = 0;
+            PerfBlock pf {}; pf.tuningA4 = 440;
+            for (auto* en : { &ea, &eb }) { en->prepare (48000); en->setParams (q); }
+            std::vector<float> la (48000), ra (48000), lb (48000), rb (48000);
+            auto rend = [&] (SpectralEngine& en, std::vector<float>& l, std::vector<float>& r, int from, int to) { for (int i = from; i < to; i += 64) en.render (&l[(size_t) i], &r[(size_t) i], 64, pf); };
+            ea.noteOn (60, 0.9f, 1); rend (ea, la, ra, 0, 9600); ea.noteOff (60, 1); rend (ea, la, ra, 9600, 12032);
+            eb.noteOn (72, 0.9f, 1); rend (eb, lb, rb, 0, 9600); eb.noteOff (72, 1); rend (eb, lb, rb, 9600, 12032);
+            ea.allSoundOff(); eb.allSoundOff();      // samo stanje glasova: oba engine-a kreću od tišine
+            ea.noteOn (60, 0.7f, 1); eb.noteOn (60, 0.7f, 1);
+            std::vector<float> xa (960), ya (960), xb (960), yb (960);
+            for (int i = 0; i < 960; i += 64) { ea.render (&xa[(size_t) i], &ya[(size_t) i], 64, pf); eb.render (&xb[(size_t) i], &yb[(size_t) i], 64, pf); }
+            float dmax = 0; for (int i = 0; i < 960; ++i) dmax = std::max (dmax, std::fabs (xa[(size_t) i] - xb[(size_t) i]));
+            check (dmax < 1e-6f, "SPECTRAL: početak note ne zavisi od prethodnog stanja slota", dmax);
+        }
         // CPU
         Rig y (false, true, false); y.s.setSustain (1);
         const auto t0 = std::chrono::steady_clock::now();

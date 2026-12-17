@@ -1,6 +1,7 @@
 // POSHTEN — testovi faze 2: nezavisnost engine-a, ON/OFF bez klika, router nota, nivoi, master, limiter, CPU, RAM
 #include "../../Source/dsp/PoshtenSynth.h"
 #include <chrono>
+#include <ctime>
 #include <cstdio>
 #include <fstream>
 #include <string>
@@ -125,18 +126,23 @@ int main()
             Rig a (phy, vlt); a.v.wave[0] = (int) OscWave::SuperSaw; a.v.wave[1] = (int) OscWave::Strings; a.apply();
             a.s.setSustain (1);
             std::vector<float> L (256), R (256);
-            const auto t0 = std::chrono::steady_clock::now();
-            for (int b = 0, k = 0; b < fs * 6 / 256; ++b)
+            // CPU vrijeme ovog threada (faza 6): wall clock na dijeljenoj mašini hvata i tuđe procese
+            auto cpuNow = [] { timespec ts {}; clock_gettime (CLOCK_THREAD_CPUTIME_ID, &ts); return (double) ts.tv_sec + 1e-9 * (double) ts.tv_nsec; };
+            // bez nota: prva sekunda je stvaran zvuk pedale; mjeri se mirovanje od 1. do 7. sekunde
+            const int warm = notes == 0 ? (int) (fs / 256) : 0;
+            double t0 = cpuNow();
+            for (int b = 0, k = 0; b < fs * 6 / 256 + warm; ++b)
             {
+                if (b == warm) t0 = cpuNow();
                 if (k < notes && b * 256 >= k * 2400) { a.s.noteOn (24 + (k * 29) % 80, 0.6f, 1); ++k; }
                 a.s.process (L.data(), R.data(), 256);
             }
-            return 100.0 * std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count() / 6.0;
+            return 100.0 * (cpuNow() - t0) / 6.0;
         };
         std::printf ("       CPU (%% jednog jezgra, 48 kHz): PHYSICAL 32 note %.1f | VOLTAGE 32 note %.1f | oba 32 %.1f | oba ugasena %.2f\n",
                      bench (true, false, 32), bench (false, true, 32), bench (true, true, 32), bench (false, false, 32));
         const double idle = bench (true, false, 0);
-        check (idle < 1.0, "PHYSICAL ukljucen bez nota: < 1 % CPU (6 s, mirovanje posle 1 s)", idle);
+        check (idle < 1.0, "PHYSICAL ukljucen bez nota (pedala dolje): < 1 % CPU u mirovanju, sekunde 1-7", idle);
     }
     std::printf ("\n%s (%d gresaka)\n", fails == 0 ? "SVI TESTOVI FAZE 2 PROSLI" : "IMA GRESAKA", fails);
     return fails ? 1 : 0;

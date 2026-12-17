@@ -16,6 +16,14 @@ inline float  clampf (float x, float lo, float hi)    { return x < lo ? lo : (x 
 inline double clampd (double x, double lo, double hi) { return x < lo ? lo : (x > hi ? hi : x); }
 inline float  lerpf  (float a, float b, float t)      { return a + (b - a) * t; }
 inline double lerpd  (double a, double b, double t)   { return a + (b - a) * t; }
+// brzi tanh (faza 6): Padé (7,6), ulaz ograničen na ±4.97 (kriva ostaje neprekidna); greška < 1e-4, ~4× brži od std::tanh
+inline float fastTanh (float x)
+{
+    x = x > 4.97f ? 4.97f : (x < -4.97f ? -4.97f : x);
+    const float x2 = x * x;
+    return x * (135135.0f + x2 * (17325.0f + x2 * (378.0f + x2))) / (135135.0f + x2 * (62370.0f + x2 * (3150.0f + x2 * 28.0f)));
+}
+
 inline double dbToGain (double db)                    { return std::pow (10.0, db / 20.0); }
 
 //==============================================================================

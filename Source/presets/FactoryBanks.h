@@ -10,14 +10,14 @@ namespace detail
 {
 // generisano: PHYSICAL, 300 preseta, odbačeno kandidata: 563
 // razlozi odbacivanja: pretih=160; sličan (parametri)=8; sličan (zvuk)=395;
-static const char* const phyIds[] {
+inline const char* const phyIds[] {
     "phy.age", "phy.hammer", "phy.strings", "phy.inharm", "phy.tuning", "phy.detune",
     "phy.soundboard", "phy.cabinet", "phy.sympathetic", "phy.damper", "phy.dynamics", "phy.harmonics",
     "phy.mechanics", "phy.performer", "phy.reverbMix", "phy.reverbMode", "phy.imperfection", "phy.seed",
     "phy.softAmt", "phy.width", "phy.A", "phy.D", "phy.S", "phy.R",
 };
-static const char* const phyCats[] { "Concert Upright", "Studio Close", "Felt & Soft", "Bright & Pop", "Vintage Upright", "Honky-Tonk", "Damaged & Lo-Fi", "Hall & Cathedral", "Intimate Performer", "Experimental", };
-static const float phyValues[300][24] {
+inline const char* const phyCats[] { "Concert Upright", "Studio Close", "Felt & Soft", "Bright & Pop", "Vintage Upright", "Honky-Tonk", "Damaged & Lo-Fi", "Hall & Cathedral", "Intimate Performer", "Experimental", };
+inline const float phyValues[300][24] {
     {0.14832f,0.63108f,0.98430f,0.56031f,0.96101f,0.09391f,0.75820f,0.39828f,0.44158f,0.68844f,0.79230f,512.00000f,0.13216f,0.01747f,0.17876f,1.00000f,0.21600f,2.00000f,0.61355f,0.53812f,0.00000f,1.00000f,1.00000f,0.00000f},
     {0.06781f,0.45729f,0.86559f,0.60468f,0.98926f,0.09199f,0.66308f,0.33487f,0.36862f,0.77739f,0.78195f,384.00000f,0.13307f,0.00768f,0.20100f,1.00000f,0.12990f,830.00000f,0.52040f,0.68395f,0.00000f,1.00000f,1.00000f,0.00000f},
     {0.10374f,0.63683f,0.99936f,0.63240f,0.98776f,0.13592f,0.69578f,0.37984f,0.56592f,0.70813f,0.56865f,256.00000f,0.15824f,0.03597f,0.18492f,1.00000f,0.13541f,37.00000f,0.54640f,0.79962f,0.00000f,1.00000f,1.00000f,0.00000f},
@@ -319,7 +319,7 @@ static const float phyValues[300][24] {
     {0.36520f,0.61814f,0.84436f,0.85514f,0.83088f,0.31438f,0.49836f,0.46161f,0.84704f,0.80309f,0.57664f,24.00000f,0.25608f,0.03489f,0.20055f,2.00000f,0.79429f,14.00000f,0.48518f,0.84093f,0.08262f,2.75365f,0.79742f,2.02211f},
     {0.32020f,0.52674f,0.86094f,0.80424f,0.85788f,0.28115f,0.51166f,0.53741f,0.73844f,0.83467f,0.65893f,48.00000f,0.36122f,0.04641f,0.47515f,2.00000f,0.59463f,429.00000f,0.54558f,0.57281f,0.10764f,2.19406f,0.70230f,2.16573f},
 };
-static const BankPreset phyPresets[300] {
+inline const BankPreset phyPresets[300] {
     { "Polished Upright", "Concert Upright", phyValues[0] },   // mf -33.8 dB, pp→ff +25.7 dB, rep 0.6 s
     { "Recital Concert", "Concert Upright", phyValues[1] },   // mf -32.9 dB, pp→ff +25.1 dB, rep 0.5 s
     { "Evening Recital", "Concert Upright", phyValues[2] },   // mf -30.1 dB, pp→ff +19.9 dB, rep 0.5 s
@@ -624,7 +624,7 @@ static const BankPreset phyPresets[300] {
 
 // generisano: SPECTRAL, 300 preseta, odbačeno kandidata: 485
 // razlozi odbacivanja: pretih=52; sličan (zvuk)=433;
-static const char* const spcIds[] {
+inline const char* const spcIds[] {
     "spc.type", "spc.tone", "spc.bell", "spc.bark", "spc.decay", "spc.hammer",
     "spc.drive", "spc.modType", "spc.modRate", "spc.modDepth", "spc.comp", "spc.space",
     "spc.harmLevel", "spc.bellLevel", "spc.transLevel", "spc.releaseLevel", "spc.bodyLevel", "spc.partials",
@@ -637,8 +637,8 @@ static const char* const spcIds[] {
     "spc.pickupPos", "spc.pickupEven", "spc.pickupOdd", "spc.flash", "spc.flashTime", "spc.voiceDetune",
     "spc.stereoSpread", "spc.A", "spc.D", "spc.S", "spc.R",
 };
-static const char* const spcCats[] { "Tine 73 Classic", "Suitcase Stereo", "Reed 200", "Electric Grand", "FM EP", "Barky & Driven", "Mellow & Dark", "Chorus & Phaser", "Worn Vintage", "Ambient Space", };
-static const float spcValues[300][65] {
+inline const char* const spcCats[] { "Tine 73 Classic", "Suitcase Stereo", "Reed 200", "Electric Grand", "FM EP", "Barky & Driven", "Mellow & Dark", "Chorus & Phaser", "Worn Vintage", "Ambient Space", };
+inline const float spcValues[300][65] {
     {0.00000f,0.56081f,0.62876f,0.42656f,0.57039f,0.52735f,0.23366f,1.00000f,5.99334f,0.24370f,0.27428f,0.22064f,0.96646f,0.73263f,0.50341f,0.62270f,0.35048f,13.00000f,-0.04711f,0.06286f,0.38495f,0.59610f,0.42452f,2646.60718f,0.01148f,0.36699f,207.12451f,1.02681f,0.36388f,0.22203f,0.73464f,0.63862f,3.78140f,0.55908f,0.13083f,0.50447f,0.44873f,275.02722f,2.07444f,0.45562f,0.41726f,0.52542f,0.72052f,0.60192f,34.98242f,0.71460f,0.01310f,0.14816f,3.92413f,0.35027f,0.92862f,-1.40627f,715.33185f,-0.46773f,0.40510f,0.45938f,0.20059f,0.47236f,0.02391f,0.22485f,0.57808f,0.00000f,1.00000f,1.00000f,0.00000f},
     {0.00000f,0.51020f,0.45968f,0.46333f,0.46084f,0.42092f,0.27902f,1.00000f,5.35964f,0.28506f,0.20681f,0.22972f,0.88182f,0.56218f,0.52676f,0.35902f,0.26642f,14.00000f,0.04848f,-0.13787f,0.24703f,0.52699f,0.39760f,2552.62280f,0.01018f,0.46946f,197.66229f,1.02385f,0.35062f,0.34763f,0.66231f,0.51998f,3.84009f,0.36404f,0.10956f,0.25814f,0.53875f,225.93132f,1.11424f,0.41621f,0.32686f,0.68947f,0.58229f,0.66285f,30.23120f,0.61928f,0.01411f,0.20971f,3.52084f,0.31707f,0.25729f,0.53127f,606.34198f,-0.08695f,0.53583f,0.44927f,0.36398f,0.49376f,0.02681f,0.13667f,0.51794f,0.00000f,1.00000f,1.00000f,0.00000f},
     {0.00000f,0.57378f,0.51213f,0.34302f,0.63288f,0.50179f,0.13784f,1.00000f,3.02435f,0.36913f,0.30309f,0.09656f,0.85783f,0.48623f,0.52297f,0.47198f,0.27852f,14.00000f,0.09586f,-0.08035f,0.36274f,0.41285f,0.56437f,3854.68945f,0.00517f,0.46736f,152.79619f,1.00651f,0.28957f,0.20767f,0.65648f,0.39293f,4.64452f,0.58237f,0.10361f,0.47234f,0.42933f,215.93529f,1.25894f,0.44909f,0.44871f,0.47101f,0.61576f,0.83554f,28.44596f,0.83613f,0.01455f,0.16288f,3.43975f,0.23382f,0.30409f,-1.29239f,979.64746f,0.49537f,0.41320f,0.56290f,0.32889f,0.46240f,0.03192f,0.10360f,0.53901f,0.00000f,1.00000f,1.00000f,0.00000f},
@@ -940,7 +940,7 @@ static const float spcValues[300][65] {
     {3.00000f,0.55560f,0.36101f,0.31193f,0.81661f,0.51208f,0.13758f,1.00000f,3.88293f,0.28198f,0.21988f,0.84535f,0.86824f,0.68827f,0.65587f,0.42581f,0.28967f,15.00000f,0.14493f,0.06835f,0.30972f,0.44253f,0.37580f,3400.24219f,0.00812f,0.50069f,186.36719f,0.96585f,0.27958f,0.37167f,0.64387f,0.38741f,4.53444f,0.46822f,0.11458f,0.31355f,0.56211f,259.68439f,2.12581f,0.38939f,0.38959f,0.61617f,0.46816f,0.56224f,39.26149f,0.79067f,0.00817f,0.19064f,3.66400f,0.24225f,-1.21846f,-0.70453f,775.05786f,0.15158f,0.55812f,0.54015f,0.26919f,0.48648f,0.03137f,0.28624f,0.43740f,0.53524f,1.00000f,1.00000f,1.00608f},
     {4.00000f,0.56442f,0.35323f,0.29108f,0.93841f,0.62501f,0.21855f,3.00000f,4.92455f,0.31005f,0.38228f,0.72713f,0.96321f,0.48652f,0.50908f,0.50308f,0.26261f,13.00000f,0.13712f,-0.04709f,0.29958f,0.50939f,0.52483f,2326.77661f,0.00677f,0.54925f,164.19556f,1.06194f,0.31477f,0.15687f,0.72336f,0.44825f,3.37138f,0.47833f,0.13522f,0.52461f,0.40123f,210.60542f,2.17021f,0.32353f,0.42287f,0.56700f,0.62718f,0.62638f,34.70960f,0.68312f,0.01390f,0.13449f,3.42187f,0.20874f,1.36590f,1.10428f,827.74030f,0.56287f,0.51913f,0.48744f,0.30437f,0.34607f,0.03584f,0.10906f,0.42192f,0.06547f,1.00000f,1.00000f,3.56585f},
 };
-static const BankPreset spcPresets[300] {
+inline const BankPreset spcPresets[300] {
     { "Stage Tines", "Tine 73 Classic", spcValues[0] },   // mf -31.2 dB, pp→ff +23.0 dB, rep 0.2 s
     { "Classic Stage", "Tine 73 Classic", spcValues[1] },   // mf -28.5 dB, pp→ff +15.6 dB, rep 0.1 s
     { "Soul Tine Piano", "Tine 73 Classic", spcValues[2] },   // mf -30.9 dB, pp→ff +17.8 dB, rep 0.1 s
@@ -1245,7 +1245,7 @@ static const BankPreset spcPresets[300] {
 
 // generisano: VOLTAGE, 300 preseta, odbačeno kandidata: 208
 // razlozi odbacivanja: dinamika=70; pretih=116; rep=16; sličan (zvuk)=6;
-static const char* const vltIds[] {
+inline const char* const vltIds[] {
     "vlt.oA.Wave", "vlt.oA.Level", "vlt.oA.Oct", "vlt.oA.Semi", "vlt.oA.Fine", "vlt.oA.Shape",
     "vlt.oA.Drift", "vlt.oA.Pan", "vlt.oA.Cutoff", "vlt.oA.Reso", "vlt.oA.FltEnv", "vlt.oA.Key",
     "vlt.oA.Drive", "vlt.oA.FA", "vlt.oA.FD", "vlt.oA.FS", "vlt.oA.FR", "vlt.oB.Wave",
@@ -1256,8 +1256,8 @@ static const char* const vltIds[] {
     "vlt.shDecay", "vlt.shDiff", "vlt.shMod", "vlt.shHigh", "vlt.shLow", "vlt.shMix",
     "vlt.shWidth", "vlt.shFb", "vlt.A", "vlt.D", "vlt.S", "vlt.R",
 };
-static const char* const vltCats[] { "Warm Pads", "Shimmer Pads", "Strings & Choir", "Brass & Poly", "Leads", "Bass", "Keys & Plucks", "Organ", "Bells & FM", "Sync & Ring FX", };
-static const float vltValues[300][54] {
+inline const char* const vltCats[] { "Warm Pads", "Shimmer Pads", "Strings & Choir", "Brass & Poly", "Leads", "Bass", "Keys & Plucks", "Organ", "Bells & FM", "Sync & Ring FX", };
+inline const float vltValues[300][54] {
     {7.00000f,0.62187f,0.00000f,0.00000f,-1.07155f,0.40459f,0.42598f,-0.12686f,1650.99011f,0.19968f,0.26305f,0.52353f,0.35230f,0.64461f,0.97459f,0.78418f,0.87456f,8.00000f,0.51168f,0.00000f,0.00000f,4.74829f,0.67519f,0.34190f,0.25499f,3180.50684f,0.07982f,0.05321f,0.59197f,0.27286f,0.30495f,0.29591f,0.56980f,0.62788f,0.00000f,0.00000f,0.00000f,0.00000f,0.57661f,3.00000f,0.29058f,0.73275f,5.56308f,0.62145f,0.32331f,7355.39746f,95.70420f,0.31360f,0.94006f,0.20606f,0.40353f,0.60536f,0.85924f,2.02488f},
     {8.00000f,0.48711f,0.00000f,0.00000f,-2.69875f,0.34398f,0.32997f,-0.24679f,2455.14746f,0.10556f,0.13612f,0.40384f,0.14675f,0.53505f,0.63029f,0.77055f,0.23846f,7.00000f,0.59691f,0.00000f,0.00000f,1.65619f,0.36629f,0.27689f,0.38975f,3435.42114f,0.29026f,0.30702f,0.62132f,0.16346f,0.64418f,0.41931f,0.64025f,0.96752f,0.00000f,0.00000f,0.00000f,0.00000f,0.45085f,3.00000f,0.42975f,0.83669f,5.21345f,0.74142f,0.42728f,7512.41162f,92.89447f,0.40536f,0.94617f,0.39482f,1.05116f,0.41766f,0.84709f,1.82100f},
     {5.00000f,0.59028f,0.00000f,0.00000f,-4.01293f,0.48242f,0.33714f,-0.35381f,1329.01794f,0.20788f,0.09717f,0.56948f,0.16590f,0.30592f,0.39815f,0.43805f,0.29546f,8.00000f,0.58276f,0.00000f,0.00000f,1.61183f,0.37762f,0.22230f,0.39904f,3397.33960f,0.13265f,0.36000f,0.39100f,0.28997f,0.67216f,0.50204f,0.48736f,0.39052f,0.00000f,0.00000f,0.00000f,0.00000f,0.51650f,3.00000f,0.42449f,0.63737f,3.05097f,0.56744f,0.20590f,8301.41602f,137.60266f,0.35762f,0.88217f,0.25526f,0.45047f,0.87778f,0.87998f,1.62068f},
@@ -1559,7 +1559,7 @@ static const float vltValues[300][54] {
     {2.00000f,0.45295f,0.00000f,0.00000f,-1.57632f,0.37981f,0.16990f,-0.14617f,3024.04541f,0.15517f,0.67639f,0.65478f,0.45496f,0.01344f,0.48242f,0.49626f,0.20029f,2.00000f,0.60000f,0.00000f,12.00000f,1.13352f,0.44511f,0.26223f,0.23154f,1533.37329f,0.13650f,0.33561f,0.48337f,0.31327f,0.00407f,1.19034f,0.60910f,0.66512f,1.00000f,0.00000f,0.77273f,0.00000f,0.60196f,3.00000f,0.27736f,0.70354f,3.44857f,0.74358f,0.37369f,5295.34033f,126.33708f,0.30123f,0.93427f,0.23014f,0.03456f,0.56227f,0.68761f,0.65658f},
     {9.00000f,0.58159f,0.00000f,0.00000f,-1.96466f,0.49475f,0.27896f,-0.29334f,1517.29968f,0.25648f,0.53514f,0.63830f,0.43999f,0.01032f,1.08492f,0.44807f,0.66217f,3.00000f,0.60000f,0.00000f,5.00000f,1.82498f,0.56661f,0.42746f,0.27009f,4328.12012f,0.22067f,0.36625f,0.52884f,0.48566f,0.01915f,0.61690f,0.61479f,0.58763f,1.00000f,0.00000f,0.79786f,0.00000f,0.45148f,3.00000f,0.31083f,0.82590f,6.02773f,0.55745f,0.24109f,6959.31836f,148.21123f,0.37050f,0.85538f,0.20720f,0.04732f,0.95655f,0.85148f,0.31055f},
 };
-static const BankPreset vltPresets[300] {
+inline const BankPreset vltPresets[300] {
     { "Warm Pad", "Warm Pads", vltValues[0] },   // mf -30.6 dB, pp→ff +4.0 dB, rep 6.9 s
     { "Analog Layer", "Warm Pads", vltValues[1] },   // mf -31.2 dB, pp→ff +11.0 dB, rep 6.3 s
     { "Velvet Cloud", "Warm Pads", vltValues[2] },   // mf -31.4 dB, pp→ff +7.3 dB, rep 5.6 s
