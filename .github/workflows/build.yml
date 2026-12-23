@@ -37,7 +37,7 @@ jobs:
           - name: Linux x64
             os: ubuntu-22.04
             id: linux
-            cmake_extra: -G Ninja
+            cmake_extra: -G Ninja -DCMAKE_CXX_FLAGS=-g -DCMAKE_C_FLAGS=-g   # simboli za stack trace (ne mijenjaju kod)
             pluginval_zip: pluginval_Linux.zip
 
     steps:
@@ -49,7 +49,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ninja-build libasound2-dev libjack-jackd2-dev libfreetype6-dev \
             libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev \
-            libxrandr-dev libxrender-dev libglu1-mesa-dev mesa-common-dev xvfb
+            libxrandr-dev libxrender-dev libglu1-mesa-dev mesa-common-dev xvfb gdb
 
       - name: Keš za JUCE
         uses: actions/cache@v4
@@ -132,7 +132,11 @@ jobs:
           VST3="${{ steps.art.outputs.dir }}/VST3/POSHTEN.vst3"
           ARGS=(--strictness-level 10 --validate-in-process --timeout-ms 600000 --output-dir test-out --validate "$VST3")
           if [ "${{ matrix.id }}" = "linux" ]; then
-            xvfb-run -a -s "-screen 0 1920x1080x24" "$PV" "${ARGS[@]}"
+            # pod gdb-om: ako se proces sruši, log sadrži stack trace svih threadova
+            xvfb-run -a -s "-screen 0 1920x1080x24" gdb -q -batch -return-child-result \
+              -ex "set print thread-events off" -ex run -ex "thread apply all bt 40" \
+              --args "$PV" "${ARGS[@]}" 2>&1 | tee test-out/pluginval_gdb.txt
+            if grep -q "received signal" test-out/pluginval_gdb.txt; then echo "PAD PROCESA (vidi stack trace iznad)"; exit 1; fi
           else
             "$PV" "${ARGS[@]}"
           fi
