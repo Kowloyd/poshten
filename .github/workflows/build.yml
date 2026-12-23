@@ -87,6 +87,11 @@ jobs:
         shell: bash
         run: |
           T=${{ steps.art.outputs.tools }}
+          ls -la "$T"
+          if [ "${{ matrix.id }}" = "windows" ]; then
+            # Windows: prikaži DLL zavisnosti ako program ne može da se pokrene
+            "$T/poshten_arp_tests.exe" || { echo "kod $?"; dumpbin_path=$(ls "/c/Program Files/Microsoft Visual Studio"/*/*/VC/Tools/MSVC/*/bin/Hostx64/x64/dumpbin.exe 2>/dev/null | head -1); [ -n "$dumpbin_path" ] && "$dumpbin_path" //dependents "$T/poshten_arp_tests.exe"; exit 1; }
+          fi
           $T/poshten_phase2_tests
           $T/poshten_phase3_tests
           $T/poshten_arp_tests

@@ -509,6 +509,19 @@ void PoshtenProcessor::setStateInformation (const void* data, int sizeInBytes)
                 setEnginePresetName (e, t.getProperty ("enginePreset" + juce::String (e)).toString(), (int) t.getProperty ("enginePresetIdx" + juce::String (e), -1));
         t.removeChild (t.getChildWithName ("MIDILEARN"), nullptr);
         apvts.replaceState (t);
+
+        // Prekidači i izbori (AudioParameterBool/Choice/Int) čuvaju sirovu vrijednost koju je host poslao (npr. 0.544 = ON).
+        // replaceState ih ne dira kad se logička vrijednost ne mijenja, pa bi host i posle učitavanja projekta vidio 0.544
+        // umjesto 1.0 (pluginval: "Plugin state restoration"). Zato se posle vraćanja stanja svaka vrijednost
+        // svodi na dozvoljeni korak i javlja hostu.
+        for (auto* p : getParameters())
+            if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (p))
+            {
+                const float raw = rp->getValue();
+                const float legal = rp->convertTo0to1 (rp->convertFrom0to1 (raw));
+                if (std::abs (legal - raw) > 1.0e-6f)
+                    rp->setValueNotifyingHost (legal);
+            }
     }
 }
 
