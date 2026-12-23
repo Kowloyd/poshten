@@ -6,29 +6,15 @@
 //           poshten_bench ram <fs>   → RAM jednog procesora na datoj frekvenciji (pokreće se kao poseban proces)
 #include "../../Source/plugin/PluginProcessor.h"
 #include "../../Source/presets/EnginePresets.h"
+#include "PlatformStats.h"   // posle ostalih headera (na Windowsu uključuje windows.h)
 #include <chrono>
-#include <fstream>
-#include <ctime>
 
 using namespace poshten;
 
 namespace
 {
-// CPU vrijeme ovog threada (ne računa vrijeme kad OS da jezgro drugom procesu → stabilnije na dijeljenim mašinama)
-double threadSeconds()
-{
-    timespec ts {};
-    clock_gettime (CLOCK_THREAD_CPUTIME_ID, &ts);
-    return (double) ts.tv_sec + 1e-9 * (double) ts.tv_nsec;
-}
-
-long rssKb()
-{
-    std::ifstream f ("/proc/self/status");
-    std::string line;
-    while (std::getline (f, line)) if (line.rfind ("VmRSS:", 0) == 0) return std::atol (line.c_str() + 6);
-    return 0;
-}
+double threadSeconds() { return poshten::platform::threadCpuSeconds(); }
+long rssKb() { return poshten::platform::residentKb(); }
 
 void set (PoshtenProcessor& p, const juce::String& id, float v)
 {

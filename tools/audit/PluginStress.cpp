@@ -4,9 +4,9 @@
 // Pokreće se i pod AddressSanitizer/UBSan (build sa -DPOSHTEN_SANITIZE=ON).
 #include "../../Source/plugin/PluginProcessor.h"
 #include "../../Source/presets/EnginePresets.h"
+#include "PlatformStats.h"   // posle ostalih headera (na Windowsu uključuje windows.h)
 #include <thread>
 #include <atomic>
-#include <ctime>
 
 using namespace poshten;
 
@@ -14,7 +14,7 @@ namespace
 {
 int fails = 0, checks = 0, safetyTotal = 0;
 // POSHTEN_STRESS_CASE=n: samo scenario n
-bool want (int n) { auto* c = std::getenv ("POSHTEN_STRESS_CASE"); return c == nullptr || std::atoi (c) == n; }
+bool want (int n) { auto* c = poshten::platform::env ("POSHTEN_STRESS_CASE"); return c == nullptr || std::atoi (c) == n; }
 void check (bool ok, const juce::String& what)
 {
     ++checks; if (! ok) ++fails;
@@ -23,7 +23,7 @@ void check (bool ok, const juce::String& what)
 }
 juce::String u8 (const char* s) { return juce::String::fromUTF8 (s); }
 
-double cpuNow() { timespec ts {}; clock_gettime (CLOCK_THREAD_CPUTIME_ID, &ts); return ts.tv_sec + 1e-9 * ts.tv_nsec; }
+double cpuNow() { return poshten::platform::threadCpuSeconds(); }
 
 struct Stats
 {
@@ -63,7 +63,8 @@ struct Rig
     // POSHTEN_STRESS_ONLY=phy|spc|vlt: samo taj engine (za izolovanje grešaka)
     void allOn()
     {
-        const juce::String only (std::getenv ("POSHTEN_STRESS_ONLY") ? std::getenv ("POSHTEN_STRESS_ONLY") : "");
+        const char* onlyEnv = poshten::platform::env ("POSHTEN_STRESS_ONLY");
+        const juce::String only (onlyEnv ? onlyEnv : "");
         for (auto* e : { "phy", "spc", "vlt" }) { set (juce::String (e) + ".on", only.isEmpty() || only == e ? 1.0f : 0.0f); set (juce::String (e) + ".ch", 0); }
     }
     int safety() const { return p.uiSafetyResets.load(); }

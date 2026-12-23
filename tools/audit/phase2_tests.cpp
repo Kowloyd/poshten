@@ -1,9 +1,8 @@
 // POSHTEN — testovi faze 2: nezavisnost engine-a, ON/OFF bez klika, router nota, nivoi, master, limiter, CPU, RAM
 #include "../../Source/dsp/PoshtenSynth.h"
+#include "PlatformStats.h"   // posle ostalih headera (na Windowsu uključuje windows.h)
 #include <chrono>
-#include <ctime>
 #include <cstdio>
-#include <fstream>
 #include <string>
 #include <vector>
 
@@ -14,7 +13,7 @@ static void check (bool ok, const char* what, double val = 0)
     std::printf ("[%s] %-62s %s\n", ok ? " OK " : "FAIL", what, val != 0 ? std::to_string (val).c_str() : "");
     if (! ok) ++fails;
 }
-static long rssKB() { std::ifstream f ("/proc/self/status"); std::string l; while (std::getline (f, l)) if (l.rfind ("VmRSS:", 0) == 0) return std::stol (l.substr (6)); return 0; }
+static long rssKB() { return poshten::platform::residentKb(); }
 
 struct Rig
 {
@@ -127,7 +126,7 @@ int main()
             a.s.setSustain (1);
             std::vector<float> L (256), R (256);
             // CPU vrijeme ovog threada (faza 6): wall clock na dijeljenoj mašini hvata i tuđe procese
-            auto cpuNow = [] { timespec ts {}; clock_gettime (CLOCK_THREAD_CPUTIME_ID, &ts); return (double) ts.tv_sec + 1e-9 * (double) ts.tv_nsec; };
+            auto cpuNow = [] { return poshten::platform::threadCpuSeconds(); };
             // bez nota: prva sekunda je stvaran zvuk pedale; mjeri se mirovanje od 1. do 7. sekunde
             const int warm = notes == 0 ? (int) (fs / 256) : 0;
             double t0 = cpuNow();

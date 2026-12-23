@@ -344,7 +344,7 @@ int main (int argc, char** argv)
             check (missing.isEmpty(), "GUI: svih " + juce::String (total) + " parametara ima kontrolu" + (missing.isEmpty() ? juce::String() : " (nedostaje: " + missing.joinIntoString (", ") + ")"));
             check (bound.size() == total, "GUI: nema kontrola bez parametra (" + juce::String (bound.size()) + " vezanih)");
         }
-        if (std::getenv ("POSHTEN_DEBUG_GUI"))
+        if (juce::SystemStats::getEnvironmentVariable ("POSHTEN_DEBUG_GUI", {}).isNotEmpty())
         {
             std::function<void (juce::Component&)> walk = [&] (juce::Component& c)
             {

@@ -1,6 +1,6 @@
 # POSHTEN — Physical Modeling Piano VST by fiftyONE3
 cmake_minimum_required(VERSION 3.22)
-project(POSHTEN VERSION 0.8.0 LANGUAGES C CXX)
+project(POSHTEN VERSION 1.0.0 LANGUAGES C CXX)
 
 option(POSHTEN_SANITIZE "AddressSanitizer + UBSan (za testove)" OFF)
 if(POSHTEN_SANITIZE)
@@ -10,6 +10,11 @@ endif()
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if(MSVC)
+    # izvorni kod je UTF-8 (naša slova u nazivima preseta); veliki fabrički nizovi traže /bigobj
+    add_compile_options(/utf-8 /bigobj /permissive-)
+    add_compile_definitions(_CRT_SECURE_NO_WARNINGS NOMINMAX)
+endif()
 if(APPLE)
     set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "")
     set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "")   # Universal Binary
@@ -125,6 +130,22 @@ if(POSHTEN_BUILD_TESTS)
     target_sources(poshten_demos PRIVATE tools/demos/RenderDemos.cpp)
     target_compile_definitions(poshten_demos PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
     target_link_libraries(poshten_demos PRIVATE POSHTEN juce::juce_audio_utils juce::juce_audio_formats)
+
+    # DSP testovi bez JUCE-a (faza 2: engine-i i mikser, faza 3: SPECTRAL, arpeggiator)
+    foreach(t phase2_tests phase3_tests arp_tests)
+        add_executable(poshten_${t} tools/audit/${t}.cpp)
+        target_include_directories(poshten_${t} PRIVATE Source)
+        if(NOT MSVC)
+            target_compile_options(poshten_${t} PRIVATE -O2)
+        endif()
+    endforeach()
+
+    enable_testing()
+    add_test(NAME dsp_phase2   COMMAND poshten_phase2_tests)
+    add_test(NAME dsp_phase3   COMMAND poshten_phase3_tests)
+    add_test(NAME dsp_arp      COMMAND poshten_arp_tests)
+    add_test(NAME plugin_smoke COMMAND poshten_plugin_test)
+    add_test(NAME plugin_stress COMMAND poshten_stress)
 endif()
 
 # --- audio primjeri (12 originalnih komada i demonstracija)
