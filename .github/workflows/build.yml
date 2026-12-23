@@ -122,7 +122,8 @@ jobs:
         shell: bash
         run: |
           curl -sSL -o pv.zip "https://github.com/Tracktion/pluginval/releases/download/$PLUGINVAL_VERSION/${{ matrix.pluginval_zip }}"
-          unzip -q -o pv.zip -d pv
+          if [ "${{ matrix.id }}" = "windows" ]; then 7z x -y -opv pv.zip > /dev/null; else unzip -q -o pv.zip -d pv; fi
+          ls -R pv | head -10
           case "${{ matrix.id }}" in
             windows) PV=pv/pluginval.exe ;;
             macos)   PV=pv/pluginval.app/Contents/MacOS/pluginval ;;
