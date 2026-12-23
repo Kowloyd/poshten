@@ -41,6 +41,16 @@ inline double threadCpuSeconds()
 #endif
 }
 
+// rezolucija threadCpuSeconds(): Windows broji CPU vrijeme threada u otkucajima tajmera (~15.6 ms)
+inline double threadCpuResolutionSeconds()
+{
+#if defined (_WIN32)
+    return 0.015625;
+#else
+    return 1.0e-6;
+#endif
+}
+
 // trenutno zauzeće RAM-a procesa (resident set) u KB
 inline long residentKb()
 {

@@ -309,7 +309,9 @@ int main()
         measureSilence (12.0);                         // repovi reverba/shimmera utihnu
         const double after = measureSilence (5.0);
         check (st.ok() && rel < 60.0, u8 ("10 minuta neprekidnog sviranja (sva 3 engine-a): ") + st.str());
-        check (after < before * 1.5 + 0.3, u8 ("posle 10 min: CPU tišine ") + juce::String (after, 2) + u8 (" % (prije sviranja ") + juce::String (before, 2) + u8 (" %), bez denormala"));
+        // tolerancija: 0.3 % + dva otkucaja tajmera CPU vremena (na Windowsu ~15.6 ms, tj. 0.6 % na 5 s mjerenja)
+        const double tol = 0.3 + 100.0 * 2.0 * poshten::platform::threadCpuResolutionSeconds() / 5.0;
+        check (after < before * 1.5 + tol, u8 ("posle 10 min: CPU tišine ") + juce::String (after, 2) + u8 (" % (prije sviranja ") + juce::String (before, 2) + u8 (" %), bez denormala"));
     }
 
     // 10) maksimalno opterećenje: 64 glasa po engine-u, sustain, sva tri engine-a, ARP na svima

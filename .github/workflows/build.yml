@@ -30,7 +30,7 @@ jobs:
             cmake_extra: -A x64   # najnoviji Visual Studio na runneru
             pluginval_zip: pluginval_Windows.zip
           - name: macOS Universal
-            os: macos-latest
+            os: macos-26-intel   # arm64 runneri su često zauzeti; Xcode i ovdje pravi Universal (arm64 + x86_64)
             id: macos
             cmake_extra: -G Xcode
             pluginval_zip: pluginval_macOS.zip
@@ -97,10 +97,12 @@ jobs:
           $T/poshten_arp_tests
 
       - name: Stres testovi kroz plugin
+        if: ${{ !cancelled() && steps.art.outcome == 'success' }}
         shell: bash
         run: ${{ steps.art.outputs.stress }}/poshten_stress
 
       - name: Test plugina (MIDI, stanje, preseti, GUI)
+        if: ${{ !cancelled() && steps.art.outcome == 'success' }}
         shell: bash
         run: |
           mkdir -p test-out
@@ -116,6 +118,7 @@ jobs:
         run: ${{ steps.art.outputs.bench }}/poshten_bench | tee test-out/bench.txt
 
       - name: pluginval (VST3, strogost 10)
+        if: ${{ !cancelled() && steps.art.outcome == 'success' }}
         shell: bash
         run: |
           curl -sSL -o pv.zip "https://github.com/Tracktion/pluginval/releases/download/$PLUGINVAL_VERSION/${{ matrix.pluginval_zip }}"
@@ -134,7 +137,7 @@ jobs:
           fi
 
       - name: macOS — potpis (ad-hoc) i auval za AU
-        if: matrix.id == 'macos'
+        if: ${{ !cancelled() && steps.art.outcome == 'success' && matrix.id == 'macos' }}
         shell: bash
         run: |
           A=${{ steps.art.outputs.dir }}
@@ -151,6 +154,7 @@ jobs:
           grep -q "AU VALIDATION SUCCEEDED" test-out/auval.txt
 
       - name: Pakovanje
+        if: ${{ !cancelled() && steps.art.outcome == 'success' }}
         shell: bash
         run: |
           A=${{ steps.art.outputs.dir }}
@@ -169,6 +173,7 @@ jobs:
           ls -la "$P.zip"
 
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.art.outcome == 'success' }}
         with:
           name: POSHTEN-${{ matrix.id }}
           path: POSHTEN-${{ matrix.id }}.zip
