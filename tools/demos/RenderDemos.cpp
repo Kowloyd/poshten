@@ -2,7 +2,7 @@
 // RenderDemos.cpp : demo snimci kroz pravi plugin (PoshtenProcessor) sa fabričkim presetima.
 // Svaki engine sluša svoj MIDI kanal (PHYSICAL 1, SPECTRAL 2, VOLTAGE 3) ili Omni; transport DAW-a se simulira
 // (tempo, pozicija) da arpeggiator i sync rade kao u DAW-u. Izlaz: 24-bit WAV, 48 kHz; normalizacija vrha na −1 dBFS.
-// Upotreba: poshten_demos <izlazni folder> [--spectral]   (--spectral: demo samo za ENGINE 2)
+// Upotreba: poshten_demos <izlazni folder> [--spectral | --duo]   (--spectral: samo ENGINE 2; --duo: ENGINE 1 + 2)
 #include <juce_audio_formats/juce_audio_formats.h>
 #include "../../Source/plugin/PluginProcessor.h"
 #include "../../Source/presets/EnginePresets.h"
@@ -469,6 +469,165 @@ Song sAmbientArp()
     s.chord (48, 6, { 52, 55, 59, 64 }, 66);
     return s;
 }
+
+//==============================================================================
+// DUO (ENGINE 1 + ENGINE 2) — PHYSICAL i SPECTRAL zajedno, bez VOLTAGE-a
+static void duoSetup (PoshtenProcessor& p, const char* phyPreset, float phyLevel, const char* spcPreset, float spcLevel, bool omni)
+{
+    set (p, "phy.on", 1); presetByName (p, 0, phyPreset); set (p, "phy.level", phyLevel);
+    set (p, "spc.on", 1); presetByName (p, 1, spcPreset); set (p, "spc.level", spcLevel);
+    set (p, "vlt.on", 0);
+    if (omni) { set (p, "phy.ch", 0); set (p, "spc.ch", 0); }
+}
+
+// D1 Dijalog: klavir prati (kanal 1), tine EP pjeva melodiju (kanal 2)
+Song dBallad()
+{
+    Song s; s.file = "D1_Piano_and_Tines_Ballad"; s.bpm = 72; s.tailSec = 6;
+    s.setup = [] (PoshtenProcessor& p) { duoSetup (p, "Golden Stage", 0.8f, "Smooth Tines", 0.75f, false); };
+    struct C { int bass; std::initializer_list<int> ch; } prog[] {
+        { 36, { 52, 55, 60 } }, { 31, { 50, 55, 59 } }, { 33, { 52, 57, 60 } }, { 29, { 53, 57, 60 } },
+        { 36, { 52, 55, 60 } }, { 28, { 52, 55, 59 } }, { 29, { 53, 57, 60 } }, { 31, { 50, 53, 59 } },
+        { 33, { 52, 57, 60 } }, { 29, { 53, 57, 60 } }, { 31, { 50, 55, 59 } }, { 36, { 52, 55, 60 } } };
+    for (int b = 0; b < 12; ++b)
+    {
+        const double t = b * 4.0;
+        s.n (t, 3.8, prog[b].bass, 74); s.n (t, 3.8, prog[b].bass + 12, 60);
+        s.chord (t + 1, 0.9, prog[b].ch, 54); s.chord (t + 2, 0.9, prog[b].ch, 50); s.chord (t + 3, 0.9, prog[b].ch, 52);
+        s.pedal (t - 0.04, false); s.pedal (t + 0.06, true);
+    }
+    struct M { double b, l; int n; } mel[] {
+        { 0, 1.5, 76 }, { 1.5, .5, 74 }, { 2, 2, 72 }, { 4, 1, 74 }, { 5, 1, 71 }, { 6, 2, 67 },
+        { 8, 1.5, 72 }, { 9.5, .5, 74 }, { 10, 1, 76 }, { 11, 1, 77 }, { 12, 3, 76 },
+        { 16, 1, 79 }, { 17, 1, 76 }, { 18, 2, 72 }, { 20, 1.5, 71 }, { 21.5, .5, 72 }, { 22, 2, 74 },
+        { 24, 1, 77 }, { 25, 1, 76 }, { 26, 1, 74 }, { 27, 1, 72 }, { 28, 3, 74 },
+        { 32, 1.5, 76 }, { 33.5, .5, 77 }, { 34, 2, 79 }, { 36, 1, 77 }, { 37, 1, 76 }, { 38, 2, 74 },
+        { 40, 1, 72 }, { 41, 1, 74 }, { 42, 1.5, 71 }, { 43.5, .5, 72 }, { 44, 4, 72 } };
+    for (auto& m : mel) s.n (m.b, m.l, m.n, 80, 2);
+    s.chord (48, 5, { 24, 36, 48, 52, 55, 60 }, 66, 1, 0.05); s.pedal (53, false);
+    return s;
+}
+
+// D2 Sloj: oba engine-a sviraju iste note (klavir + electric grand, klasični sloj 80-ih)
+Song dLayer()
+{
+    Song s; s.file = "D2_Layered_Piano_and_Electric_Grand"; s.bpm = 96;
+    s.setup = [] (PoshtenProcessor& p) { duoSetup (p, "Bright Pop", 0.8f, "Shimmering Grand", 0.55f, true); };
+    const std::initializer_list<int> ch[4] { { 55, 60, 64 }, { 55, 59, 62 }, { 57, 60, 64 }, { 57, 60, 65 } };
+    const int bass[4] { 36, 43, 45, 41 };
+    for (int b = 0; b < 16; ++b)
+    {
+        const double t = b * 4.0;
+        s.n (t, 1.9, bass[b % 4], 86); s.n (t, 1.9, bass[b % 4] + 12, 70);
+        s.n (t + 2, 1.4, bass[b % 4] + 7, 70); s.n (t + 3.5, 0.45, bass[b % 4] + 12, 62);
+        const double hits[] { 0, 1, 1.5, 2.5, 3 };
+        for (int i = 0; i < 5; ++i) s.chord (t + hits[i], i == 0 ? 0.9 : 0.42, ch[b % 4], i == 0 ? 74 : 58);
+    }
+    const int mel[] { 76, 74, 72, 74, 79, 76, 72, 71, 72, 74, 76, 77, 79, 81, 79, 76 };
+    for (int i = 0; i < 16; ++i) { s.n (32 + i * 2, 1.2, mel[i], 88); if (i % 2) s.n (32 + i * 2 + 1.25, 0.6, mel[i] - 3, 70); }
+    s.chord (64, 3.5, { 36, 48, 55, 60, 64, 72 }, 90, 1, 0.02);
+    return s;
+}
+
+// D3 Podijeljena klavijatura: PHYSICAL walking bas (kanal 1), SPECTRAL comping i solo (kanal 2), swing
+Song dJazz()
+{
+    Song s; s.file = "D3_Split_Jazz_Walking_Piano_and_Mellow_Tines"; s.bpm = 128;
+    s.setup = [] (PoshtenProcessor& p) { duoSetup (p, "Close Studio", 0.85f, "Mellow Tines", 0.8f, false); };
+    // Cm7 F7 Bbmaj7 Ebmaj7 Am7b5 D7 Gm7 G7 (×2)
+    const std::initializer_list<int> ch[8] { { 58, 63, 67, 70 }, { 57, 63, 65, 69 }, { 57, 62, 65, 69 }, { 55, 62, 67, 70 },
+                                             { 55, 60, 63, 67 }, { 54, 60, 62, 66 }, { 53, 58, 62, 65 }, { 53, 59, 62, 65 } };
+    const int walk[8][4] { { 36, 39, 43, 40 }, { 41, 45, 48, 45 }, { 46, 45, 43, 41 }, { 39, 43, 46, 44 },
+                           { 45, 48, 51, 49 }, { 38, 42, 45, 44 }, { 43, 46, 50, 48 }, { 43, 47, 50, 49 } };
+    auto sw = [] (double b) { return std::floor (b) + ((b - std::floor (b)) > 0.4 ? 0.66 : 0.0); };
+    for (int r = 0; r < 2; ++r)
+        for (int b = 0; b < 8; ++b)
+        {
+            const double t = (r * 8 + b) * 4.0;
+            for (int k = 0; k < 4; ++k) s.n (t + k, 0.9, walk[b][k], k == 0 ? 92 : 78, 1);
+            s.chord (t + sw (1.5), 0.5, ch[b], 62, 2); s.chord (t + sw (3.5), 1.0, ch[b], 58, 2);
+            if (r == 0) s.chord (t, 0.8, ch[b], 66, 2);
+        }
+    const int solo[] { 70, 72, 74, 75, 77, 75, 74, 72, 70, 69, 67, 69, 70, 74, 77, 81, 79, 77, 75, 74, 72, 70, 69, 67, 66, 67, 69, 70, 72, 74, 72, 70 };
+    for (int i = 0; i < 32; ++i) s.n (32 + sw (i * 0.5 + (i / 8) * 0.0) + (i / 8) * 4.0 - (i / 8) * 4.0, 0.45, solo[i], i % 2 ? 72 : 88, 2);
+    s.n (64, 3, 34, 90, 1); s.chord (64, 3, { 57, 62, 65, 69 }, 66, 2);
+    return s;
+}
+
+// D4 Filc i staklo: mekan klavir razlaže akorde (kanal 1), FM EP drži akorde i zvonku melodiju (kanal 2)
+Song dFeltGlass()
+{
+    Song s; s.file = "D4_Felt_Piano_and_Glass_EP"; s.bpm = 66; s.tailSec = 7;
+    s.setup = [] (PoshtenProcessor& p) { duoSetup (p, "Lullaby Felt", 0.9f, "Glassy Digital EP", 0.5f, false); };
+    struct C { int root; std::initializer_list<int> ch; } prog[] {
+        { 38, { 62, 66, 69 } }, { 35, { 59, 62, 66 } }, { 31, { 59, 62, 67 } }, { 33, { 57, 61, 64 } },
+        { 38, { 62, 66, 69 } }, { 35, { 59, 62, 66 } }, { 31, { 59, 62, 67 } }, { 33, { 57, 61, 64 } } };
+    for (int b = 0; b < 8; ++b)
+    {
+        const double t = b * 4.0; const int r = prog[b].root;
+        const int arp[8] { r, r + 7, r + 12, r + 16, r + 19, r + 16, r + 12, r + 7 };
+        for (int i = 0; i < 8; ++i) s.n (t + i * 0.5, 0.9, arp[i], i == 0 ? 60 : 44, 1);
+        s.pedal (t - 0.04, false); s.pedal (t + 0.06, true);
+        if (b >= 2) s.chord (t, 3.9, prog[b].ch, 46, 2, 0.04);
+    }
+    struct M { double b, l; int n; } mel[] { { 8, 2, 78 }, { 10, 2, 81 }, { 12, 3, 83 }, { 16, 2, 81 }, { 18, 1, 78 }, { 19, 1, 76 }, { 20, 3, 74 },
+                                             { 24, 2, 76 }, { 26, 2, 78 }, { 28, 4, 76 } };
+    for (auto& m : mel) s.n (m.b, m.l, m.n, 70, 2);
+    s.chord (32, 6, { 26, 38, 50, 57, 62, 66 }, 58, 1, 0.08); s.chord (32, 6, { 62, 66, 69, 74 }, 50, 2, 0.05); s.pedal (38, false);
+    return s;
+}
+
+// D5 Pitanje i odgovor (gospel): klavir svira akorde i bas (kanal 1), reed EP odgovara (kanal 2)
+Song dGospel()
+{
+    Song s; s.file = "D5_Gospel_Call_and_Response"; s.bpm = 80;
+    s.setup = [] (PoshtenProcessor& p) { duoSetup (p, "Punchy Upright", 0.8f, "Soulful Classroom", 0.75f, false); };
+    struct C { int bass; std::initializer_list<int> ch; } prog[] {
+        { 36, { 55, 60, 64, 67 } }, { 41, { 57, 60, 65, 69 } }, { 36, { 55, 60, 64, 67 } }, { 43, { 55, 59, 62, 65 } },
+        { 45, { 57, 60, 64, 67 } }, { 41, { 57, 60, 65, 69 } }, { 43, { 55, 59, 62, 65 } }, { 36, { 55, 60, 64, 67 } },
+        { 41, { 57, 60, 65, 69 } }, { 42, { 57, 60, 63, 69 } }, { 43, { 55, 59, 62, 67 } }, { 36, { 55, 60, 64, 67 } } };
+    for (int b = 0; b < 12; ++b)
+    {
+        const double t = b * 4.0;
+        s.n (t, 1.4, prog[b].bass, 92); s.n (t, 1.4, prog[b].bass - 12, 76);
+        s.chord (t, 1.4, prog[b].ch, 80, 1, 0.01); s.chord (t + 1.5, 0.4, prog[b].ch, 60); s.chord (t + 2, 0.9, prog[b].ch, 74);
+        s.n (t + 2.5, 0.4, prog[b].bass + 7, 70);
+        s.pedal (t - 0.04, false); s.pedal (t + 0.06, true);
+    }
+    // odgovori reed EP-a u drugoj polovini takta
+    const int resp[12][3] { { 76, 79, 81 }, { 81, 77, 76 }, { 72, 76, 79 }, { 79, 77, 74 }, { 76, 79, 84 }, { 81, 79, 77 },
+                            { 74, 77, 79 }, { 79, 76, 72 }, { 77, 81, 84 }, { 84, 81, 78 }, { 79, 77, 74 }, { 76, 0, 0 } };
+    for (int b = 0; b < 12; ++b)
+        for (int i = 0; i < 3; ++i)
+            if (resp[b][i]) s.n (b * 4 + 2.5 + i * 0.5, i == 2 ? 0.9 : 0.4, resp[b][i], i == 0 ? 92 : 80, 2);
+    s.chord (48, 4, { 24, 36, 55, 60, 64, 67, 72 }, 92, 1, 0.03); s.n (48, 3.5, 84, 90, 2); s.pedal (52, false);
+    return s;
+}
+
+// D6 Arpeggio iz snova: SPECTRAL arpeggiator (kanal 2) ispod sporih akorda i melodije PHYSICAL katedrale (kanal 1)
+Song dDreamArp()
+{
+    Song s; s.file = "D6_Dream_Arp_Tines_and_Cathedral_Piano"; s.bpm = 100; s.tailSec = 7;
+    s.setup = [] (PoshtenProcessor& p)
+    {
+        duoSetup (p, "Distant Cathedral", 0.8f, "Aurora Tines", 0.55f, false);
+        set (p, "spc.arpOn", 1); set (p, "spc.arpMode", 2); set (p, "spc.arpRange", 2); set (p, "spc.arpDiv", 1); set (p, "spc.arpSync", 1); set (p, "spc.arpGate", 0.6f);
+    };
+    const std::initializer_list<int> arp[4] { { 57, 60, 64 }, { 53, 57, 60 }, { 55, 59, 62 }, { 52, 55, 59 } };
+    const int roots[4] { 33, 29, 31, 28 };
+    for (int b = 0; b < 12; ++b)
+    {
+        const double t = b * 4.0;
+        s.chord (t, 3.95, arp[b % 4], 66, 2);
+        if (b >= 2) { s.n (t, 3.8, roots[b % 4], 70, 1); s.n (t, 3.8, roots[b % 4] + 12, 58, 1); }
+        s.pedal (t - 0.04, false); s.pedal (t + 0.06, true);
+    }
+    struct M { double b, l; int n; } mel[] { { 16, 3, 76 }, { 19, 1, 74 }, { 20, 4, 72 }, { 24, 2, 71 }, { 26, 2, 72 }, { 28, 4, 74 },
+                                             { 32, 3, 76 }, { 35, 1, 79 }, { 36, 4, 77 }, { 40, 2, 76 }, { 42, 2, 74 }, { 44, 4, 76 } };
+    for (auto& m : mel) s.n (m.b, m.l, m.n, 76, 1);
+    s.chord (48, 6, { 57, 60, 64 }, 60, 2); s.chord (48, 6, { 33, 45, 57, 64, 69 }, 62, 1, 0.06); s.pedal (54, false);
+    return s;
+}
 } // namespace
 
 int main (int argc, char** argv)
@@ -477,8 +636,10 @@ int main (int argc, char** argv)
     const juce::File dir = argc > 1 ? juce::File::getCurrentWorkingDirectory().getChildFile (argv[1]) : juce::File::getCurrentWorkingDirectory();
     dir.createDirectory();
     const bool spectral = argc > 2 && juce::String (argv[2]) == "--spectral";
+    const bool duo = argc > 2 && juce::String (argv[2]) == "--duo";
     std::vector<Song (*)()> list;
-    if (spectral) list = { sTineBallad, sSuitcase, sReedFunk, sGrand, sFm, sBark, sAmbientArp };
+    if (duo) list = { dBallad, dLayer, dJazz, dFeltGlass, dGospel, dDreamArp };
+    else if (spectral) list = { sTineBallad, sSuitcase, sReedFunk, sGrand, sFm, sBark, sAmbientArp };
     else          list = { nocturne, neoSoul, shimmerDawn, arpMachine, saloonRag, loFi, ballad };
     for (auto make : list)
     {
