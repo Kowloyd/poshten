@@ -1,0 +1,181 @@
+# POSHTEN — Physical Modeling Piano VST by fiftyONE3
+# Build, testovi i pluginval samo za Windows (VST3 + Standalone).
+name: windows
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write   # za GitHub Release kad se gura tag v*
+
+env:
+  BUILD_TYPE: Release
+  PLUGINVAL_VERSION: v1.0.4
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            os: windows-latest
+            id: windows
+            cmake_extra: -A x64   # najnoviji Visual Studio na runneru
+            pluginval_zip: pluginval_Windows.zip
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux zavisnosti
+        if: matrix.id == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libasound2-dev libjack-jackd2-dev libfreetype6-dev \
+            libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev \
+            libxrandr-dev libxrender-dev libglu1-mesa-dev mesa-common-dev xvfb gdb
+
+      - name: Keš za JUCE
+        uses: actions/cache@v4
+        with:
+          path: build/_deps
+          key: juce-8.0.4-${{ matrix.id }}
+
+      - name: Konfiguracija (CMake)
+        shell: bash
+        run: cmake -S . -B build ${{ matrix.cmake_extra }} -DCMAKE_BUILD_TYPE=$BUILD_TYPE -DPOSHTEN_BUILD_TESTS=ON
+
+      - name: Build
+        shell: bash
+        run: cmake --build build --config $BUILD_TYPE --parallel 4
+
+      - name: Pronađi artefakte
+        id: art
+        shell: bash
+        run: |
+          A=build/POSHTEN_artefacts/$BUILD_TYPE
+          ls -R "$A" | head -60
+          echo "dir=$A" >> "$GITHUB_OUTPUT"
+          # alati se nalaze u build/ (Ninja) ili build/<Config>/ (Visual Studio, Xcode)
+          T=build; [ -d "build/$BUILD_TYPE" ] && T="build/$BUILD_TYPE"
+          for f in poshten_phase2_tests poshten_phase3_tests poshten_arp_tests; do
+            [ -f "$T/$f" ] || [ -f "$T/$f.exe" ] || { echo "nema $T/$f"; exit 1; }
+          done
+          echo "tools=$T" >> "$GITHUB_OUTPUT"
+          # juce console app-ovi idu u svoj artefakt folder
+          echo "jtools=build/poshten_plugin_test_artefacts/$BUILD_TYPE" >> "$GITHUB_OUTPUT"
+          echo "stress=build/poshten_stress_artefacts/$BUILD_TYPE" >> "$GITHUB_OUTPUT"
+          echo "bench=build/poshten_bench_artefacts/$BUILD_TYPE" >> "$GITHUB_OUTPUT"
+
+      - name: DSP testovi (faza 2, faza 3, arpeggiator)
+        shell: bash
+        run: |
+          T=${{ steps.art.outputs.tools }}
+          ls -la "$T"
+          if [ "${{ matrix.id }}" = "windows" ]; then
+            # Windows: prikaži DLL zavisnosti ako program ne može da se pokrene
+            "$T/poshten_arp_tests.exe" || { echo "kod $?"; dumpbin_path=$(ls "/c/Program Files/Microsoft Visual Studio"/*/*/VC/Tools/MSVC/*/bin/Hostx64/x64/dumpbin.exe 2>/dev/null | head -1); [ -n "$dumpbin_path" ] && "$dumpbin_path" //dependents "$T/poshten_arp_tests.exe"; exit 1; }
+          fi
+          $T/poshten_phase2_tests
+          $T/poshten_phase3_tests
+          $T/poshten_arp_tests
+
+      - name: Stres testovi kroz plugin
+        if: ${{ !cancelled() && steps.art.outcome == 'success' }}
+        shell: bash
+        run: ${{ steps.art.outputs.stress }}/poshten_stress
+
+      - name: Test plugina (MIDI, stanje, preseti, GUI)
+        if: ${{ !cancelled() && steps.art.outcome == 'success' }}
+        shell: bash
+        run: |
+          mkdir -p test-out
+          if [ "${{ matrix.id }}" = "linux" ]; then
+            xvfb-run -a -s "-screen 0 1920x1080x24" ${{ steps.art.outputs.jtools }}/poshten_plugin_test test-out
+          else
+            ${{ steps.art.outputs.jtools }}/poshten_plugin_test test-out
+          fi
+
+      - name: CPU i RAM mjerenje (informativno)
+        shell: bash
+        continue-on-error: true
+        run: ${{ steps.art.outputs.bench }}/poshten_bench | tee test-out/bench.txt
+
+      - name: pluginval (VST3, strogost 10)
+        if: ${{ !cancelled() && steps.art.outcome == 'success' }}
+        shell: bash
+        run: |
+          curl -sSL -o pv.zip "https://github.com/Tracktion/pluginval/releases/download/$PLUGINVAL_VERSION/${{ matrix.pluginval_zip }}"
+          if [ "${{ matrix.id }}" = "windows" ]; then 7z x -y -opv pv.zip > /dev/null; else unzip -q -o pv.zip -d pv; fi
+          ls -R pv | head -10
+          case "${{ matrix.id }}" in
+            windows) PV=pv/pluginval.exe ;;
+            macos)   PV=pv/pluginval.app/Contents/MacOS/pluginval ;;
+            linux)   PV=pv/pluginval; chmod +x "$PV" ;;
+          esac
+          VST3="${{ steps.art.outputs.dir }}/VST3/POSHTEN.vst3"
+          ARGS=(--strictness-level 10 --validate-in-process --timeout-ms 600000 --output-dir test-out --validate "$VST3")
+          if [ "${{ matrix.id }}" = "linux" ]; then
+            # pod gdb-om: ako se proces sruši, log sadrži stack trace svih threadova
+            xvfb-run -a -s "-screen 0 1920x1080x24" gdb -q -batch -return-child-result \
+              -ex "set print thread-events off" -ex run -ex "thread apply all bt 40" \
+              --args "$PV" "${ARGS[@]}" 2>&1 | tee test-out/pluginval_gdb.txt
+            if grep -q "received signal" test-out/pluginval_gdb.txt; then echo "PAD PROCESA (vidi stack trace iznad)"; exit 1; fi
+          else
+            "$PV" "${ARGS[@]}"
+          fi
+
+      - name: macOS — potpis (ad-hoc) i auval za AU
+        if: ${{ !cancelled() && steps.art.outcome == 'success' && matrix.id == 'macos' }}
+        shell: bash
+        run: |
+          A=${{ steps.art.outputs.dir }}
+          for b in "$A/VST3/POSHTEN.vst3" "$A/AU/POSHTEN.component" "$A/Standalone/POSHTEN.app"; do
+            codesign --force --deep --sign - "$b"
+          done
+          lipo -info "$A/VST3/POSHTEN.vst3/Contents/MacOS/POSHTEN"
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R "$A/AU/POSHTEN.component" ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          sleep 3
+          auval -a | grep -i poshten || true
+          auval -strict -v aumu Psht F513 | tee test-out/auval.txt
+          grep -q "AU VALIDATION SUCCEEDED" test-out/auval.txt
+
+      - name: Pakovanje
+        if: ${{ !cancelled() && steps.art.outcome == 'success' }}
+        shell: bash
+        run: |
+          A=${{ steps.art.outputs.dir }}
+          P=POSHTEN-${{ matrix.id }}
+          mkdir -p "$P"
+          cp -R "$A/VST3/POSHTEN.vst3" "$P/"
+          [ -d "$A/AU" ] && cp -R "$A/AU/POSHTEN.component" "$P/"
+          if [ -d "$A/Standalone/POSHTEN.app" ]; then cp -R "$A/Standalone/POSHTEN.app" "$P/"; else cp "$A"/Standalone/POSHTEN* "$P/"; fi
+          cp README.md "$P/"
+          if [ "${{ matrix.id }}" = "windows" ]; then
+            7z a -tzip "$P.zip" "$P" > /dev/null
+          else
+            # ditto čuva macOS atribute i potpis
+            if [ "${{ matrix.id }}" = "macos" ]; then ditto -c -k --keepParent "$P" "$P.zip"; else zip -qry "$P.zip" "$P"; fi
+          fi
+          ls -la "$P.zip"
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.art.outcome == 'success' }}
+        with:
+          name: POSHTEN-${{ matrix.id }}
+          path: POSHTEN-${{ matrix.id }}.zip
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results-${{ matrix.id }}
+          path: test-out
+          if-no-files-found: ignore
+

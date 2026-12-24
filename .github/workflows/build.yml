@@ -3,10 +3,9 @@
 name: build
 
 on:
+  # pun build (Windows, macOS, Linux): ručno ili za verziju (tag v*); svaki push gradi samo Windows (windows.yml)
   push:
-    branches: [main]
     tags: ['v*']
-  pull_request:
   workflow_dispatch:
 
 permissions:
