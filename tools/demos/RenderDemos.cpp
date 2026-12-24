@@ -2,7 +2,7 @@
 // RenderDemos.cpp : demo snimci kroz pravi plugin (PoshtenProcessor) sa fabričkim presetima.
 // Svaki engine sluša svoj MIDI kanal (PHYSICAL 1, SPECTRAL 2, VOLTAGE 3) ili Omni; transport DAW-a se simulira
 // (tempo, pozicija) da arpeggiator i sync rade kao u DAW-u. Izlaz: 24-bit WAV, 48 kHz; normalizacija vrha na −1 dBFS.
-// Upotreba: poshten_demos <izlazni folder> [--spectral | --duo]   (--spectral: samo ENGINE 2; --duo: ENGINE 1 + 2)
+// Upotreba: poshten_demos <izlazni folder> [--spectral | --duo | --exp]   (--spectral: samo ENGINE 2; --duo: ENGINE 1 + 2; --exp: eksperimentalni)
 #include <juce_audio_formats/juce_audio_formats.h>
 #include "../../Source/plugin/PluginProcessor.h"
 #include "../../Source/presets/EnginePresets.h"
@@ -24,6 +24,27 @@ struct Song
     std::vector<Ev> notes;
     std::vector<Cc> ccs;
     std::function<void (PoshtenProcessor&)> setup;
+    struct Pb { double beat; int value; int ch; };            // pitch bend (0..16383, 8192 = sredina)
+    struct Au { double beat; juce::String id; float plain; }; // automatizacija parametra (kao iz DAW-a)
+    std::vector<Pb> bends;
+    std::vector<Au> autos;
+    void bend (double b, int v, int ch = 1) { bends.push_back ({ b, juce::jlimit (0, 16383, v), ch }); }
+    // linearna automatizacija od a do b u koracima od 1/16 takta
+    void ramp (const juce::String& id, double b0, double b1, float a, float b)
+    {
+        const int steps = juce::jmax (1, (int) ((b1 - b0) * 16.0));
+        for (int i = 0; i <= steps; ++i) autos.push_back ({ b0 + (b1 - b0) * i / steps, id, a + (b - a) * (float) i / (float) steps });
+    }
+    void bendRamp (double b0, double b1, double semiFrom, double semiTo, int ch = 1, double range = 24.0)
+    {
+        const int steps = juce::jmax (1, (int) ((b1 - b0) * 32.0));
+        for (int i = 0; i <= steps; ++i)
+        {
+            const double x = (double) i / steps, smooth = 0.5 - 0.5 * std::cos (x * juce::MathConstants<double>::pi);
+            const double st = semiFrom + (semiTo - semiFrom) * smooth;
+            bend (b0 + (b1 - b0) * x, (int) std::lround (8192.0 + st / range * 8191.0), ch);
+        }
+    }
 
     void n (double b, double l, int note, int vel, int ch = 1) { notes.push_back ({ b, l, note, vel, ch }); }
     void chord (double b, double l, std::initializer_list<int> ns, int vel, int ch = 1, double strum = 0.0)
@@ -102,6 +123,9 @@ bool render (Song& s, const juce::File& dir)
         end = std::max (end, t1);
     }
     for (auto& c : s.ccs) q.push_back ({ (int) (std::max (0.0, c.beat * spb) * kFs), juce::MidiMessage::controllerEvent (c.ch, c.cc, c.value) });
+    for (auto& b : s.bends) q.push_back ({ (int) (std::max (0.0, b.beat * spb) * kFs), juce::MidiMessage::pitchWheel (b.ch, b.value) });
+    std::stable_sort (s.autos.begin(), s.autos.end(), [] (const Song::Au& a, const Song::Au& b) { return a.beat < b.beat; });
+    size_t ai = 0;
     std::stable_sort (q.begin(), q.end(), [] (const Msg& a, const Msg& b) { return a.t < b.t; });
 
     const int total = (int) ((end + s.tailSec) * kFs);
@@ -113,6 +137,7 @@ bool render (Song& s, const juce::File& dir)
         juce::MidiBuffer midi;
         while (qi < q.size() && q[qi].t < pos + n) { midi.addEvent (q[qi].m, std::max (0, q[qi].t - pos)); ++qi; }
         ph.ppq = pos / kFs / spb;
+        while (ai < s.autos.size() && s.autos[ai].beat * spb * kFs < pos + n) { set (proc, s.autos[ai].id, s.autos[ai].plain); ++ai; }
         blk.clear();
         proc.processBlock (blk, midi);
         for (int c = 0; c < 2; ++c) out.copyFrom (c, pos, blk, c, 0, n);
@@ -628,6 +653,194 @@ Song dDreamArp()
     s.chord (48, 6, { 57, 60, 64 }, 60, 2); s.chord (48, 6, { 33, 45, 57, 64, 69 }, 62, 1, 0.06); s.pedal (54, false);
     return s;
 }
+
+//==============================================================================
+// EKSPERIMENTALNI — fizički model i oscilatori izvan "normalnih" vrijednosti, automatizacija i pitch bend kao u DAW-u
+static void phyOnly (PoshtenProcessor& p, const char* preset) { set (p, "phy.on", 1); set (p, "phy.ch", 0); presetByName (p, 0, preset); }
+
+// X1 Pripremljeni klavir: krajnja inharmoničnost, tvrdi čekići, istrošene i raštimovane žice → gamelan / Cage
+Song xPrepared()
+{
+    Song s; s.file = "X1_Prepared_Piano_Gamelan"; s.bpm = 112; s.tailSec = 6;
+    s.setup = [] (PoshtenProcessor& p)
+    {
+        phyOnly (p, "Punchy Upright");
+        set (p, "phy.inharm", 1.0f); set (p, "phy.hammer", 0.95f); set (p, "phy.strings", 0.15f); set (p, "phy.detune", 0.85f);
+        set (p, "phy.imperfection", 1.0f); set (p, "phy.mechanics", 0.7f); set (p, "phy.harmonics", 40.0f); set (p, "phy.damper", 0.2f);
+        set (p, "phy.sympathetic", 0.9f); set (p, "phy.reverbMode", 1); set (p, "phy.reverbMix", 0.35f);
+    };
+    // pelog-slična skala; 5 protiv 4 (poliritam), donji gong svaka 4 takta
+    const int scale[] { 60, 61, 63, 67, 68, 72, 73, 75, 79, 80 };
+    juce::Random r (7);
+    for (int i = 0; i < 128; ++i)
+    {
+        const double t = i * 0.5;
+        if (i % 5 == 0 || i % 5 == 3) s.n (t, 0.4, scale[(i * 3) % 10], 96);
+        if (i % 4 == 2) s.n (t, 0.3, scale[(i / 4) % 6] - 12, 70);
+        if (i % 7 == 0) s.n (t + 0.25, 0.25, scale[r.nextInt (10)] + 12, 60);
+        if (i % 32 == 0) { s.n (t, 6, 36, 110); s.n (t, 6, 43, 90); }
+    }
+    s.chord (64, 5, { 36, 43, 60, 63, 67, 72 }, 104);
+    return s;
+}
+
+// X2 Gravitacija: PHYSICAL + VOLTAGE shimmer, pitch bend do ±24 polutona (glissando dvije oktave)
+Song xGravity()
+{
+    Song s; s.file = "X2_Gravity_Pitch_Bend_24"; s.bpm = 70; s.tailSec = 9;
+    s.setup = [] (PoshtenProcessor& p)
+    {
+        phyOnly (p, "Distant Cathedral"); set (p, "phy.level", 0.8f);
+        set (p, "vlt.on", 1); set (p, "vlt.ch", 0); presetByName (p, 2, "Celestial Choir"); set (p, "vlt.level", 0.55f);
+        set (p, "glb.pbRange", 24);
+    };
+    const std::initializer_list<int> ch[4] { { 45, 57, 64, 69, 72 }, { 41, 53, 60, 65, 69 }, { 43, 55, 62, 67, 71 }, { 40, 52, 59, 64, 67 } };
+    for (int b = 0; b < 8; ++b) { s.chord (b * 4, 3.9, ch[b % 4], 72, 1, 0.08); s.pedal (b * 4 - 0.05, false); s.pedal (b * 4 + 0.05, true); }
+    s.bendRamp (6, 8, 0, -12);  s.bendRamp (8, 9, -12, 0);     // akord tone oktavu i vraća se
+    s.bendRamp (14, 16, 0, 7);  s.bendRamp (16, 17, 7, 0);
+    s.bendRamp (22, 24, 0, -24); s.bendRamp (24, 26, -24, 24); s.bendRamp (26, 28, 24, 0);
+    s.chord (32, 6, { 33, 45, 57, 64, 69, 76 }, 80, 1, 0.1);
+    s.bendRamp (34, 39, 0, -24);
+    s.pedal (39, false);
+    return s;
+}
+
+// X3 Poliritmička mašina: tri arpeggiatora (1/8T, 1/16, 1/8D) na istim akordima — fazno pomjeranje
+Song xPolymeter()
+{
+    Song s; s.file = "X3_Polymeter_Three_Arpeggiators"; s.bpm = 104; s.tailSec = 6;
+    s.setup = [] (PoshtenProcessor& p)
+    {
+        set (p, "phy.on", 1); presetByName (p, 0, "Bright Pop"); set (p, "phy.level", 0.6f);
+        set (p, "phy.arpOn", 1); set (p, "phy.arpMode", 0); set (p, "phy.arpRange", 2); set (p, "phy.arpDiv", 2); set (p, "phy.arpSync", 1); set (p, "phy.arpGate", 0.5f);
+        set (p, "spc.on", 1); presetByName (p, 1, "Glassy Digital EP"); set (p, "spc.level", 0.6f);
+        set (p, "spc.arpOn", 1); set (p, "spc.arpMode", 3); set (p, "spc.arpRange", 3); set (p, "spc.arpDiv", 3); set (p, "spc.arpSync", 1); set (p, "spc.arpGate", 0.35f);
+        set (p, "vlt.on", 1); presetByName (p, 2, "Bouncy Keys"); set (p, "vlt.level", 0.5f);
+        set (p, "vlt.arpOn", 1); set (p, "vlt.arpMode", 1); set (p, "vlt.arpRange", 1); set (p, "vlt.arpDiv", 7); set (p, "vlt.arpSync", 1); set (p, "vlt.arpGate", 0.7f);
+        set (p, "phy.ch", 0); set (p, "spc.ch", 0); set (p, "vlt.ch", 0);
+        set (p, "phy.keyHi", 59); set (p, "vlt.keyLo", 60); // PHYSICAL dobija lijevu ruku, VOLTAGE desnu, SPECTRAL sve
+    };
+    const std::initializer_list<int> ch[4] { { 40, 47, 64, 67, 71 }, { 36, 43, 64, 67, 72 }, { 38, 45, 62, 66, 69 }, { 35, 42, 62, 66, 71 } };
+    for (int b = 0; b < 12; ++b) s.chord (b * 4, 3.98, ch[b % 4], 64 + (b % 4) * 6);
+    s.chord (48, 4, { 40, 47, 64, 67, 71, 76 }, 70);
+    return s;
+}
+
+// X4 Ring Mod Drone: VOLTAGE sync + FM + ring, rezonantni filter se sporo otvara, shimmer +19 sa velikim feedbackom
+Song xRingDrone()
+{
+    Song s; s.file = "X4_Ring_Mod_FM_Drone_Shimmer"; s.bpm = 60; s.tailSec = 10;
+    s.setup = [] (PoshtenProcessor& p)
+    {
+        set (p, "vlt.on", 1); set (p, "vlt.ch", 0); presetByName (p, 2, "Round Low"); set (p, "vlt.level", 0.7f);
+        set (p, "vlt.oA.Wave", 2); set (p, "vlt.oB.Wave", 3); set (p, "vlt.oB.Semi", 7); set (p, "vlt.oB.Fine", 13.0f); set (p, "vlt.oA.Drift", 0.6f); set (p, "vlt.oB.Drift", 0.6f);
+        set (p, "vlt.sync", 1); set (p, "vlt.fm", 0.35f); set (p, "vlt.ring", 0.55f);
+        for (const char* o : { "vlt.oA.", "vlt.oB." })
+        {
+            const juce::String O (o);
+            set (p, O + "Cutoff", 180.0f); set (p, O + "Reso", 0.78f); set (p, O + "Drive", 0.5f); set (p, O + "Level", 0.7f);
+            set (p, O + "FltEnv", 0.0f); set (p, O + "Key", 0.3f);
+        }
+        set (p, "vlt.A", 2.5f); set (p, "vlt.S", 1.0f); set (p, "vlt.R", 6.0f);
+        set (p, "vlt.shOn", 1); set (p, "vlt.shPitch", 4); set (p, "vlt.shFb", 0.8f); set (p, "vlt.shPitchFb", 0.6f); set (p, "vlt.shSize", 1.0f); set (p, "vlt.shDecay", 20.0f); set (p, "vlt.shMix", 0.45f);
+        set (p, "glb.modTarget", 2); set (p, "glb.modDepth", 0.6f);
+    };
+    s.n (0, 40, 33, 100); s.n (8, 32, 40, 80); s.n (16, 24, 45, 70); s.n (24, 16, 52, 60); s.n (28, 12, 57, 55);
+    s.ramp ("vlt.oA.Cutoff", 0, 30, 180.0f, 5200.0f); s.ramp ("vlt.oB.Cutoff", 4, 34, 160.0f, 7500.0f);
+    s.ramp ("vlt.ring", 12, 32, 0.55f, 0.95f); s.ramp ("vlt.fm", 16, 34, 0.35f, 0.8f);
+    s.ramp ("vlt.oA.Cutoff", 30, 40, 5200.0f, 220.0f); s.ramp ("vlt.oB.Cutoff", 34, 40, 7500.0f, 200.0f);
+    for (int i = 0; i <= 40; ++i) s.ccs.push_back ({ i * 1.0, 1, (int) (64 + 63 * std::sin (i * 0.4)), 1 });
+    return s;
+}
+
+// X5 Metamorfoza: jedna melodija na PHYSICAL dok se instrument pretvara — klavir → staro zvono → duh u katedrali
+Song xMorph()
+{
+    Song s; s.file = "X5_Metamorphosis_Piano_to_Bell"; s.bpm = 76; s.tailSec = 9;
+    s.setup = [] (PoshtenProcessor& p)
+    {
+        phyOnly (p, "Golden Stage");
+        set (p, "phy.inharm", 0.1f); set (p, "phy.harmonics", 512.0f); set (p, "phy.reverbMode", 2); set (p, "phy.reverbMix", 0.1f);
+    };
+    struct M { double b, l; int n; } mel[] { { 0, 1, 69 }, { 1, 1, 72 }, { 2, 2, 76 }, { 4, 1, 74 }, { 5, 1, 72 }, { 6, 2, 71 },
+        { 8, 1, 69 }, { 9, 1, 72 }, { 10, 2, 77 }, { 12, 1, 76 }, { 13, 1, 74 }, { 14, 2, 72 } };
+    for (int r = 0; r < 3; ++r)
+    {
+        for (auto& m : mel) s.n (r * 16 + m.b, m.l + 0.5, m.n + (r == 2 ? 12 : 0), 82);
+        for (int b = 0; b < 4; ++b) { static const int lo[4] { 45, 41, 43, 40 }; s.n (r * 16 + b * 4, 3.8, lo[b], 66); s.n (r * 16 + b * 4, 3.8, lo[b] + 12, 54); }
+    }
+    s.ramp ("phy.inharm", 12, 40, 0.1f, 1.0f);
+    s.ramp ("phy.harmonics", 16, 40, 512.0f, 6.0f);
+    s.ramp ("phy.age", 20, 44, 0.0f, 1.0f);
+    s.ramp ("phy.detune", 24, 44, 0.1f, 0.9f);
+    s.ramp ("phy.reverbMix", 24, 48, 0.1f, 0.9f);
+    s.n (48, 8, 81, 90); s.n (48, 8, 45, 70);
+    return s;
+}
+
+// X6 Klasteri i rezonanca: Cowell — klasteri podlakticom, tihe tipke drže prigušivače podignute, simpatičke žice odgovaraju
+Song xClusters()
+{
+    Song s; s.file = "X6_Clusters_and_Sympathetic_Resonance"; s.bpm = 90; s.tailSec = 10;
+    s.setup = [] (PoshtenProcessor& p)
+    {
+        phyOnly (p, "Golden Stage");
+        set (p, "phy.sympathetic", 1.0f); set (p, "phy.soundboard", 1.0f); set (p, "phy.reverbMode", 2); set (p, "phy.reverbMix", 0.45f); set (p, "phy.mechanics", 0.8f);
+    };
+    // tiho pritisnuti akord u sredini ostaje držan cijelo vrijeme (vel 1 = prigušivači podignuti, bez udara)
+    for (int n : { 55, 60, 62, 67, 69, 74 }) s.n (0, 44, n, 1);
+    for (int k = 0; k < 6; ++k)
+    {
+        const double t = 2 + k * 6;
+        std::vector<int> cl; for (int n = 24 + k * 2; n < 40 + k * 2; ++n) cl.push_back (n);
+        for (size_t i = 0; i < cl.size(); ++i) s.n (t + i * 0.004, 0.25, cl[i], 120);           // kratak, jak klaster: odzvanjaju samo podignute žice
+        for (int i = 0; i < 12; ++i) s.n (t + 2 + i * 0.125, 0.11, (i % 2 ? 96 : 95) + (k % 3), 70 - i * 3); // visoki tremolo
+    }
+    s.pedal (38, true);
+    for (int n = 21; n < 60; ++n) s.n (40 + (n - 21) * 0.01, 0.4, n, 126);
+    s.pedal (48, false);
+    return s;
+}
+
+// X7 Mikrotonalni duo: nestabilan štim PHYSICAL-a protiv VOLTAGE oscilatora razdešenih ±40 centi → spore i brze talasaste smetnje
+Song xMicrotonal()
+{
+    Song s; s.file = "X7_Microtonal_Beating_Duo"; s.bpm = 58; s.tailSec = 8;
+    s.setup = [] (PoshtenProcessor& p)
+    {
+        set (p, "phy.on", 1); presetByName (p, 0, "Hushed Keys"); set (p, "phy.tuning", 0.0f); set (p, "phy.detune", 1.0f); set (p, "phy.age", 0.8f); set (p, "phy.level", 0.85f);
+        set (p, "vlt.on", 1); presetByName (p, 2, "Silk Strings"); set (p, "vlt.level", 0.45f);
+        set (p, "vlt.oA.Wave", 0); set (p, "vlt.oB.Wave", 1); set (p, "vlt.oA.Fine", -40.0f); set (p, "vlt.oB.Fine", 40.0f); set (p, "vlt.oB.Semi", 0);
+        set (p, "phy.ch", 0); set (p, "vlt.ch", 0);
+    };
+    const int notes[] { 57, 64, 60, 69, 62, 67, 59, 65 };
+    for (int i = 0; i < 8; ++i) { s.n (i * 4, 3.9, notes[i], 70); s.n (i * 4 + 0.5, 3.4, notes[i] - 12, 56); if (i % 2) s.n (i * 4 + 2, 1.9, notes[i] + 7, 60); }
+    s.ramp ("vlt.oB.Fine", 16, 32, 40.0f, 3.0f); s.ramp ("vlt.oA.Fine", 16, 32, -40.0f, -3.0f);
+    s.chord (32, 7, { 45, 52, 57, 64 }, 72, 1, 0.1);
+    return s;
+}
+
+// X8 Industrijski tine: SPECTRAL sa maksimalnim preamp drive-om, bark-om, ubrzanim phaserom i kompresijom; inharmonični rastegnuti parcijali
+Song xIndustrial()
+{
+    Song s; s.file = "X8_Industrial_Overdriven_Tines"; s.bpm = 96; s.tailSec = 5;
+    s.setup = [] (PoshtenProcessor& p)
+    {
+        spcOnly (p, "Barking Tines");
+        set (p, "spc.drive", 1.0f); set (p, "spc.driveAsym", 0.8f); set (p, "spc.bark", 1.0f); set (p, "spc.comp", 0.9f);
+        set (p, "spc.stretch", 1.0f); set (p, "spc.bell", 0.9f); set (p, "spc.bellRatio", 1.41f); set (p, "spc.evenOdd", -0.8f);
+        set (p, "spc.modType", 4); set (p, "spc.modRate", 7.0f); set (p, "spc.modDepth", 0.9f); set (p, "spc.space", 0.5f);
+        set (p, "glb.pbRange", 12);
+    };
+    for (int b = 0; b < 12; ++b)
+        for (int k = 0; k < 16; ++k)
+            if ((0b1011010010110110 >> k) & 1) s.n (b * 4 + k * 0.25, 0.2, (k % 3 ? 40 : 52) + (b >= 8 ? 5 : 0), k % 4 == 0 ? 124 : 96);
+    for (int b = 4; b < 12; ++b) { s.chord (b * 4 + 1.5, 0.8, { 64, 70, 75 }, 118); s.chord (b * 4 + 3.25, 0.5, { 63, 69, 74 }, 110); }
+    s.ramp ("spc.modRate", 16, 40, 7.0f, 0.4f);
+    s.bendRamp (44, 47.5, 0, -12, 1, 12.0);
+    s.chord (48, 3, { 28, 40, 47, 52, 58 }, 127);
+    return s;
+}
 } // namespace
 
 int main (int argc, char** argv)
@@ -637,8 +850,10 @@ int main (int argc, char** argv)
     dir.createDirectory();
     const bool spectral = argc > 2 && juce::String (argv[2]) == "--spectral";
     const bool duo = argc > 2 && juce::String (argv[2]) == "--duo";
+    const bool exper = argc > 2 && juce::String (argv[2]) == "--exp";
     std::vector<Song (*)()> list;
-    if (duo) list = { dBallad, dLayer, dJazz, dFeltGlass, dGospel, dDreamArp };
+    if (exper) list = { xPrepared, xGravity, xPolymeter, xRingDrone, xMorph, xClusters, xMicrotonal, xIndustrial };
+    else if (duo) list = { dBallad, dLayer, dJazz, dFeltGlass, dGospel, dDreamArp };
     else if (spectral) list = { sTineBallad, sSuitcase, sReedFunk, sGrand, sFm, sBark, sAmbientArp };
     else          list = { nocturne, neoSoul, shimmerDawn, arpMachine, saloonRag, loFi, ballad };
     for (auto make : list)
