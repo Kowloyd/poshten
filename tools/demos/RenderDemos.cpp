@@ -841,6 +841,44 @@ Song xIndustrial()
     s.chord (48, 3, { 28, 40, 47, 52, 58 }, 127);
     return s;
 }
+
+//==============================================================================
+// "Right Place Keys" — Prophet-5 stil (Kid A): dva saw-a razdešena i raširena L/R, zatvoren ladder filter, kratka filter anvelopa
+void rightPlacePatch (PoshtenProcessor& p)
+{
+    set (p, "phy.on", 0); set (p, "spc.on", 0);
+    set (p, "phy.arpOn", 0); set (p, "spc.arpOn", 0); set (p, "vlt.arpOn", 0);
+    set (p, "vlt.on", 1); set (p, "vlt.ch", 0); set (p, "vlt.level", 0.8f); set (p, "vlt.trans", 0);
+    set (p, "vlt.sync", 0); set (p, "vlt.fm", 0.0f); set (p, "vlt.ring", 0.0f); set (p, "vlt.shOn", 0);
+    const float fine[2] { -4.0f, 4.5f }, pan[2] { -0.75f, 0.75f }, drift[2] { 0.25f, 0.3f };
+    for (int o = 0; o < 2; ++o)
+    {
+        const juce::String O (o == 0 ? "vlt.oA." : "vlt.oB.");
+        set (p, O + "Wave", 2); set (p, O + "Level", 0.7f); set (p, O + "Oct", 0); set (p, O + "Semi", 0);
+        set (p, O + "Fine", fine[o]); set (p, O + "Shape", 0.0f); set (p, O + "Drift", drift[o]); set (p, O + "Pan", pan[o]);
+        set (p, O + "Cutoff", 850.0f); set (p, O + "Reso", 0.15f); set (p, O + "FltEnv", 0.35f); set (p, O + "Key", 0.5f); set (p, O + "Drive", 0.15f);
+        set (p, O + "FA", 0.002f); set (p, O + "FD", 1.6f); set (p, O + "FS", 0.25f); set (p, O + "FR", 0.5f);
+    }
+    set (p, "vlt.A", 0.003f); set (p, "vlt.D", 2.8f); set (p, "vlt.S", 0.35f); set (p, "vlt.R", 0.45f);
+    set (p, "glb.modTarget", 0); set (p, "glb.modDepth", 0.3f);   // mod wheel = blagi vibrato (kao na Prophet-u)
+    set (p, "glb.pbRange", 2);
+}
+
+Song rightPlaceDemo()
+{
+    Song s; s.file = "Right_Place_Keys_Preset_Demo"; s.bpm = 84; s.tailSec = 4;
+    s.setup = [] (PoshtenProcessor& p) { rightPlacePatch (p); };
+    // generička progresija (ne melodija pjesme): prvo zatvoren zvuk, zatim automatizacija Cutoff-a otvara filter (kao u DAW-u)
+    const std::initializer_list<int> ch[4] { { 45, 57, 60, 64, 67 }, { 41, 57, 60, 65, 69 }, { 38, 53, 57, 60, 64 }, { 40, 52, 56, 59, 62 } };
+    for (int b = 0; b < 8; ++b)
+    {
+        s.chord (b * 4, 1.8, ch[b % 4], 84, 1, 0.012);
+        s.chord (b * 4 + 2, 1.6, ch[b % 4], 72, 1, 0.012);
+    }
+    s.chord (32, 6, { 45, 57, 60, 64, 67, 72 }, 86);
+    s.ramp ("vlt.oA.Cutoff", 16, 32, 850.0f, 3800.0f); s.ramp ("vlt.oB.Cutoff", 16, 32, 850.0f, 3800.0f);
+    return s;
+}
 } // namespace
 
 int main (int argc, char** argv)
@@ -851,6 +889,37 @@ int main (int argc, char** argv)
     const bool spectral = argc > 2 && juce::String (argv[2]) == "--spectral";
     const bool duo = argc > 2 && juce::String (argv[2]) == "--duo";
     const bool exper = argc > 2 && juce::String (argv[2]) == "--exp";
+    if (argc > 2 && juce::String (argv[2]) == "--rightplace")
+    {
+        // preset fajlovi (.poshten) kroz pravi UserPresetManager + demo snimak
+        const juce::File& out = dir;
+        PoshtenProcessor p;
+        p.prepareToPlay (kFs, 512);
+        rightPlacePatch (p);
+        p.setEnginePresetName (0, "Off", -1); p.setEnginePresetName (1, "Off", -1); p.setEnginePresetName (2, "Right Place Keys", -1);
+        p.userPresets.setRootFolder (out.getChildFile ("Presets"));
+        auto r1 = p.userPresets.save (poshten::kScopeFull, "Right Place Keys", "Keys", true);
+        auto r2 = p.userPresets.save (poshten::kScopeVoltage, "Right Place Keys", "Keys", true);
+        // varijanta sa otvorenim filterom (zvuk iz kasnijeg dijela pjesme)
+        for (const char* O : { "vlt.oA.", "vlt.oB." }) { set (p, juce::String (O) + "Cutoff", 3200.0f); set (p, juce::String (O) + "FltEnv", 0.2f); }
+        p.setEnginePresetName (2, "Right Place Keys Open", -1);
+        if (! p.userPresets.save (poshten::kScopeFull, "Right Place Keys Open", "Keys", true).wasOk()
+            || ! p.userPresets.save (poshten::kScopeVoltage, "Right Place Keys Open", "Keys", true).wasOk()) r2 = juce::Result::fail ("Open");
+        rightPlacePatch (p); p.setEnginePresetName (2, "Right Place Keys", -1);
+        std::printf ("FULL: %s | VOLTAGE: %s\n", r1.wasOk() ? "OK" : r1.getErrorMessage().toRawUTF8(), r2.wasOk() ? "OK" : r2.getErrorMessage().toRawUTF8());
+        // provjera: učitaj FULL preset u svjež plugin i uporedi sve parametre
+        {
+            PoshtenProcessor q; q.prepareToPlay (kFs, 512);
+            auto lr = q.userPresets.load (out.getChildFile ("Presets/Full/Right Place Keys.poshten"));
+            int diff = 0;
+            for (int i = 0; i < p.getParameters().size(); ++i)
+                if (std::abs (p.getParameters()[i]->getValue() - q.getParameters()[i]->getValue()) > 1.0e-5f) ++diff;
+            std::printf ("ucitavanje: %s, razlicitih parametara: %d od %d\n", lr.wasOk() ? "OK" : "GRESKA", diff, p.getParameters().size());
+        }
+        auto demo = rightPlaceDemo();
+        render (demo, out);
+        return r1.wasOk() && r2.wasOk() ? 0 : 1;
+    }
     std::vector<Song (*)()> list;
     if (exper) list = { xPrepared, xGravity, xPolymeter, xRingDrone, xMorph, xClusters, xMicrotonal, xIndustrial };
     else if (duo) list = { dBallad, dLayer, dJazz, dFeltGlass, dGospel, dDreamArp };
