@@ -864,6 +864,64 @@ void rightPlacePatch (PoshtenProcessor& p)
     set (p, "glb.pbRange", 2);
 }
 
+
+// originalni riff u 7/8 (2+2+3 osmine) sa "Right Place Keys": pulsirajući akordi, bas ton se pomjera, filter se otvara
+Song rightPlaceRiff()
+{
+    Song s; s.file = "Right_Place_Keys_Original_Riff_7-8"; s.bpm = 100; s.tailSec = 5;
+    s.setup = [] (PoshtenProcessor& p) { rightPlacePatch (p); };
+    // akordi (originalni): Fmaj9, G6/B, Am(add9), Em7/G — gornji glasovi ostaju, bas se kreće
+    const std::vector<int> ch[4] { { 41, 57, 60, 64, 67 }, { 47, 55, 59, 62, 64 }, { 45, 57, 59, 60, 64 }, { 43, 55, 59, 62, 64 } };
+    const double bar = 3.5;                               // 7 osmina = 3.5 četvrtine
+    const double hits[] { 0.0, 1.0, 2.0, 2.5 };           // 2+2+3 + sinkopa
+    const double lens[] { 0.9, 0.9, 0.45, 0.9 };
+    int b = 0;
+    for (; b < 16; ++b)
+    {
+        const double t = b * bar; const auto& c = ch[(b / 2) % 4];
+        for (int h = 0; h < 4; ++h)
+        {
+            const int vel = h == 0 ? 92 : (h == 3 ? 80 : 70);
+            for (size_t i = 0; i < c.size(); ++i)
+                if (i == 0 ? h == 0 : true) s.n (t + hits[h] + i * 0.006, i == 0 ? bar - 0.1 : lens[h], c[i], i == 0 ? 86 : vel);
+        }
+        if (b >= 8 && b % 2 == 1) s.n (t + 3.0, 0.4, c.back() + 5, 64); // mali gornji odgovor u drugoj polovini
+    }
+    s.chord (b * bar, 6, { 41, 53, 57, 60, 64, 67 }, 88);
+    s.ramp ("vlt.oA.Cutoff", 4 * bar, 14 * bar, 850.0f, 3600.0f);
+    s.ramp ("vlt.oB.Cutoff", 4 * bar, 14 * bar, 850.0f, 3600.0f);
+    s.ramp ("vlt.oA.Cutoff", 14 * bar, 17 * bar, 3600.0f, 1100.0f);
+    s.ramp ("vlt.oB.Cutoff", 14 * bar, 17 * bar, 3600.0f, 1100.0f);
+    return s;
+}
+
+
+// sinkopirani akordi po želji korisnika: C-dur ×3, Des-dur ×3, Es-dur ×3 (udari na 1, "i" posle 2, 4), krug se ponavlja
+Song rightPlaceSync()
+{
+    Song s; s.file = "Right_Place_Keys_Syncopated_C_Db_Eb"; s.bpm = 104; s.tailSec = 5;
+    s.setup = [] (PoshtenProcessor& p) { rightPlacePatch (p); };
+    const std::vector<int> ch[3] { { 36, 48, 52, 55, 60 }, { 37, 49, 53, 56, 61 }, { 39, 51, 55, 58, 63 } };
+    const double hits[3] { 0.0, 1.5, 3.0 }, lens[3] { 1.3, 1.3, 0.85 };
+    const int vels[3] { 90, 78, 84 };
+    const int cycles = 6;
+    for (int c = 0; c < cycles; ++c)
+        for (int k = 0; k < 3; ++k)
+        {
+            const double bar = (c * 3 + k) * 4.0;
+            for (int h = 0; h < 3; ++h)
+                for (size_t i = 0; i < ch[k].size(); ++i)
+                    s.n (bar + hits[h] + i * 0.005, i == 0 && h == 0 ? 3.9 : lens[h], ch[k][i], vels[h] - (i == 0 ? 4 : 0));
+        }
+    const double end = cycles * 12.0;
+    for (int n : { 36, 48, 52, 55, 60, 64 }) s.n (end, 6, n, 88);
+    s.ramp ("vlt.oA.Cutoff", 12, end - 12, 850.0f, 3800.0f);
+    s.ramp ("vlt.oB.Cutoff", 12, end - 12, 850.0f, 3800.0f);
+    s.ramp ("vlt.oA.Cutoff", end - 12, end, 3800.0f, 1200.0f);
+    s.ramp ("vlt.oB.Cutoff", end - 12, end, 3800.0f, 1200.0f);
+    return s;
+}
+
 Song rightPlaceDemo()
 {
     Song s; s.file = "Right_Place_Keys_Preset_Demo"; s.bpm = 84; s.tailSec = 4;
@@ -918,6 +976,10 @@ int main (int argc, char** argv)
         }
         auto demo = rightPlaceDemo();
         render (demo, out);
+        auto riff = rightPlaceRiff();
+        render (riff, out);
+        auto sync = rightPlaceSync();
+        render (sync, out);
         return r1.wasOk() && r2.wasOk() ? 0 : 1;
     }
     std::vector<Song (*)()> list;
